@@ -8,6 +8,7 @@ export * from './go-live-gate.ts';
 export * from './policy/index.ts';
 export * from './ids.ts';
 export * from './privacy/clinical-keywords.ts';
+export * from './read-models/index.ts';
 export * from './rules/index.ts';
 export * from './state-machines/index.ts';
 export * from './settings.ts';
