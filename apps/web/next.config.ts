@@ -10,6 +10,8 @@ assertPhiStartupGate(process.env.ALLOW_REAL_PHI);
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Don't let `next dev` write apps/web/AGENTS.md; agent guidance lives in the root CLAUDE.md.
+  agentRules: false,
   transpilePackages: ['@carebridge/domain', '@carebridge/ui'],
 };
 

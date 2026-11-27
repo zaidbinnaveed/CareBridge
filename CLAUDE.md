@@ -30,6 +30,9 @@ clinical record**: one monorepo, one web app, five portals, one Postgres databas
   `minimumReleaseAge` blocks versions published in the last 14 days.
 - No git hooks (Husky / lint-staged) until the owner asks.
 - Verify with `pnpm.cmd lint`, `pnpm.cmd typecheck`, `pnpm.cmd test` before declaring done.
+- Local commits are fine; never push or otherwise touch GitHub (the owner does that).
+- Next.js 16.4 may differ from your training data: check the version-matched docs in
+  `apps/web/node_modules/next/dist/docs/` before using a Next API you're unsure of.
 
 ## Architecture and tech stack
 

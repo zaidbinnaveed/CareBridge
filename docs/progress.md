@@ -50,31 +50,30 @@
 `pnpm lint` (ESLint on 23 files, then Prettier), `pnpm typecheck` (5 packages) and `pnpm test` (22
 tests) all pass. `next build` with `ALLOW_REAL_PHI=false` succeeds.
 
+### M0 follow-ups (owner answers, 2026-11-27)
+
+- **Node 24 LTS** for production and CI: added `.nvmrc` (`24`), set root `engines.node` to
+  `^24.0.0`, and CI now reads the version from `.nvmrc`. Local machines on newer Node get a pnpm
+  "Unsupported engine" warning but still install; CI enforces 24.
+- **Playwright** Chromium is installed locally. The e2e smoke suite (`pnpm test:e2e`) passes 12/12
+  on desktop Chromium and the mobile Pixel 7 profile.
+- Next 16.4's `next dev` writes an `apps/web/AGENTS.md`. Set `agentRules: false` in
+  `next.config.ts` so the repo's only agent guidance is `CLAUDE.md`; its one useful pointer (Next's
+  version-matched docs in `node_modules/next/dist/docs/`) was added to `CLAUDE.md`.
+- Resolved: TypeScript 6.0.3 accepted; portals stay as URL paths with one layout each; Tailwind and
+  shadcn/ui will be added in M2; branch renamed to `main`; Turbo telemetry disabled locally.
+
+## Must-fix
+
+- **[M2] PHI gate must run before the server listens.** Today `assertPhiStartupGate` runs when
+  Next loads `next.config.ts`, which happens after the server prints "Ready". With
+  `ALLOW_REAL_PHI=true` the server is up for about 300 ms before exiting with code 1. In M2, when
+  the gate board is backed by the database, move the check to a guard that runs before Next
+  starts listening, and add a test proving no request is served when the gate refuses.
+
 ## Open questions
 
 1. **MinIO image.** MinIO no longer publishes on Docker Hub, and the quay.io tag in
-   `docker-compose.yml` could not be checked from here (registry needs auth). Either confirm the
-   tag when Docker is installed, or switch to another S3-compatible store; the plan allows swaps
-   with a note.
-2. **TypeScript 6.0.3, not 7.x.** typescript-eslint 8.x supports TypeScript `<6.1`, and
-   TypeScript 7 (the native port) is not yet supported by lint tooling. Revisit when
-   typescript-eslint supports 7.
-3. **"Route groups".** The plan says route groups `/nurse` etc. I built them as URL segments with
-   one layout per portal, not Next.js `(group)` folders, which don't appear in URLs. Confirm this
-   matches the intent.
-4. **Gate fires just after "Ready".** Next loads its config right after printing "Ready", so the
-   server is up for about 300 ms before exiting with code 1. There is no data in M0, but before
-   real data exists (M2, with a database-backed gate board), add a guard that runs before the
-   server starts listening.
-5. **Playwright not yet run.** It needs a one-off browser download
-   (`pnpm.cmd --filter @carebridge/web exec playwright install chromium`, about 170 MB). CI
-   doesn't run end-to-end tests yet; add an e2e job once there are real flows. OK to download?
-6. **Tailwind + shadcn/ui** are not installed yet. Proposal: add them at the first real screens
-   (M2 sign-in).
-7. **Node version.** CI uses Node 24 LTS; local is Node 26; `engines` is `>=24`. Confirm the
-   production runtime.
-8. **Default branch.** The repo's branch is `master`; confirm whether it should be `main`. (Claude Code
-   commits locally only; the owner handles pushing to GitHub.)
-9. **Local telemetry.** Turborepo enabled anonymous telemetry on this machine. To opt out, run
-   `pnpm.cmd exec turbo telemetry disable` and set `NEXT_TELEMETRY_DISABLED=1`. CI already opts
-   out.
+   `docker-compose.yml` is still unverified. Verify it once Docker works, or pick an alternative
+   S3-compatible store; the owner chooses.
+2. **TypeScript 7.** Revisit once typescript-eslint supports it.
