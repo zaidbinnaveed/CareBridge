@@ -1,0 +1,326 @@
+/**
+ * Permission policy (master plan, "Roles, portals and permissions").
+ *
+ * Every request is checked twice: by ROLE (what kind of action) and by SCOPE
+ * (which records). External users are always scoped to their own records.
+ * API handlers call `can` / `authorize`; nothing else decides permissions.
+ *
+ * Deny by default: an action or role not granted below is refused. BILLING and
+ * AUDITOR have no column in the plan's table, so they get nothing until the
+ * business defines their access (open question in docs/progress.md).
+ */
+import type { RoleKey } from '../enums.ts';
+
+// ---------------------------------------------------------------------------
+// Actors
+// ---------------------------------------------------------------------------
+
+/** Explicit, time-boxed grants an executive can give another staff user. */
+export type StaffDelegation = 'RECONCILIATION_APPROVAL';
+
+export type Actor =
+  | {
+      readonly kind: 'staff';
+      readonly staffUserId: string;
+      readonly roles: readonly RoleKey[];
+      readonly delegations?: readonly StaffDelegation[];
+    }
+  | { readonly kind: 'nurse'; readonly nurseId: string }
+  | { readonly kind: 'family'; readonly portalAccountId: string; readonly householdId: string }
+  | { readonly kind: 'partner'; readonly portalAccountId: string; readonly partnerId: string };
+
+export type StaffActor = Extract<Actor, { kind: 'staff' }>;
+
+// ---------------------------------------------------------------------------
+// Actions and the resource facts each one is checked against
+// ---------------------------------------------------------------------------
+
+export interface ActionResources {
+  /** Row "Create / work Leads and intake". */
+  'lead.view': Record<string, never>;
+  'lead.work': Record<string, never>;
+  'referral.submit': { readonly partnerId: string };
+  /** Row "Quote and send contract". */
+  'quote.view': { readonly coordinatorId: string | null };
+  'quote.manage': { readonly coordinatorId: string | null };
+  'contract.sign': { readonly householdId: string };
+  /** Row "Edit rate table, bands, calendars". */
+  'config.edit': { readonly moneyAffecting: boolean };
+  /** Row "Approve Monday reconciliation". */
+  'reconciliation.approve': Record<string, never>;
+  /** Rows "Approve clinical / non-clinical timesheet hours". */
+  'timesheet.submit': { readonly nurseId: string };
+  'timesheet.approve.clinical': Record<string, never>;
+  'timesheet.approve.nonClinical': Record<string, never>;
+  'timesheet.signoff.final': Record<string, never>;
+  /** Row "Assign nurses to shifts". */
+  'shift.view': {
+    readonly householdId: string;
+    readonly coordinatorId: string | null;
+    readonly assignedNurseIds: readonly string[];
+  };
+  'shift.assign': { readonly coordinatorId: string | null };
+  /** Row "Force Bench Hold / Inactive". */
+  'nurse.forceHoldOrInactive': Record<string, never>;
+  'nurse.status.view': { readonly nurseId: string };
+  /** Row "Contractor pay amounts". */
+  'pay.view': { readonly nurseId: string };
+  /** Row "Family retainer and invoices". */
+  'billing.view': { readonly householdId: string };
+  'billing.manage': { readonly householdId: string };
+  /** Row "Assessment recordings". */
+  'assessmentRecording.view': Record<string, never>;
+  /** Row "Patient detail level". */
+  'patient.view': {
+    readonly householdId: string;
+    /** Nurses holding a current assignment on this patient's episode. */
+    readonly currentNurseIds: readonly string[];
+    readonly referringPartnerId: string | null;
+  };
+  /** Row "Clinical note text": never, for anyone. */
+  'clinicalNote.view': Record<string, never>;
+}
+
+export type Action = keyof ActionResources;
+export const ACTIONS = [
+  'lead.view',
+  'lead.work',
+  'referral.submit',
+  'quote.view',
+  'quote.manage',
+  'contract.sign',
+  'config.edit',
+  'reconciliation.approve',
+  'timesheet.submit',
+  'timesheet.approve.clinical',
+  'timesheet.approve.nonClinical',
+  'timesheet.signoff.final',
+  'shift.view',
+  'shift.assign',
+  'nurse.forceHoldOrInactive',
+  'nurse.status.view',
+  'pay.view',
+  'billing.view',
+  'billing.manage',
+  'assessmentRecording.view',
+  'patient.view',
+  'clinicalNote.view',
+] as const satisfies readonly Action[];
+
+/** How much of a record the actor may see, where the table distinguishes levels. */
+export type ViewLevel =
+  | 'OPERATIONAL_PROFILE'
+  | 'NURSE_OPERATIONAL'
+  | 'OWN_HOUSEHOLD'
+  | 'MASKED_MILESTONES'
+  | 'FULL'
+  | 'OWN'
+  | 'FIRST_NAME_AND_ROLE'
+  | 'READ_ONLY';
+
+/** Extra requirements attached to an allowed decision. */
+export type Condition = 'DUAL_APPROVAL';
+
+export type Decision =
+  | {
+      readonly allowed: true;
+      readonly view?: ViewLevel;
+      readonly conditions?: readonly Condition[];
+    }
+  | { readonly allowed: false; readonly reason: string };
+
+// ---------------------------------------------------------------------------
+// Rule helpers
+// ---------------------------------------------------------------------------
+
+const allow = (view?: ViewLevel, conditions?: readonly Condition[]): Decision => ({
+  allowed: true,
+  ...(view ? { view } : {}),
+  ...(conditions && conditions.length > 0 ? { conditions } : {}),
+});
+const deny = (reason: string): Decision => ({ allowed: false, reason });
+const DENY_ROLE = deny('role not permitted');
+const DENY_SCOPE = deny('outside the actor’s scope');
+
+type StaffGrant<R> = (actor: StaffActor, resource: R) => Decision;
+
+/**
+ * Staff decision: evaluates each of the actor's roles and returns the most
+ * permissive result (an allowed decision with the fewest conditions wins).
+ */
+function staff<R>(
+  actor: Actor,
+  resource: R,
+  grants: Partial<Record<RoleKey, StaffGrant<R>>>,
+): Decision {
+  if (actor.kind !== 'staff') return DENY_ROLE;
+  let best: Decision = DENY_ROLE;
+  for (const role of actor.roles) {
+    const grant = grants[role];
+    if (!grant) continue;
+    const decision = grant(actor, resource);
+    if (!decision.allowed) {
+      if (!best.allowed && best === DENY_ROLE) best = decision;
+      continue;
+    }
+    if (!best.allowed || (decision.conditions?.length ?? 0) < (best.conditions?.length ?? 0)) {
+      best = decision;
+    }
+  }
+  return best;
+}
+
+const always = (view?: ViewLevel) => (): Decision => allow(view);
+const ifAssignedCoordinator =
+  (view?: ViewLevel) =>
+  (actor: StaffActor, r: { coordinatorId: string | null }): Decision =>
+    r.coordinatorId === actor.staffUserId ? allow(view) : deny('not the assigned care coordinator');
+
+// ---------------------------------------------------------------------------
+// The permission table, one entry per action
+// ---------------------------------------------------------------------------
+
+type Rules = { [A in Action]: (actor: Actor, resource: ActionResources[A]) => Decision };
+
+const RULES: Rules = {
+  // Create / work Leads and intake: CE View | OE View | CC Yes | MA Yes | Partner submit referral
+  'lead.view': (a, r) =>
+    staff(a, r, {
+      CLINICAL_EXEC: always(),
+      OPS_EXEC: always(),
+      CARE_COORDINATOR: always(),
+      MEDICAL_ASSISTANT: always(),
+    }),
+  'lead.work': (a, r) => staff(a, r, { CARE_COORDINATOR: always(), MEDICAL_ASSISTANT: always() }),
+  'referral.submit': (a, r) =>
+    a.kind === 'partner' ? (a.partnerId === r.partnerId ? allow() : DENY_SCOPE) : DENY_ROLE,
+
+  // Quote and send contract: CE View | OE View | CC Yes (assigned) | Family Sign
+  'quote.view': (a, r) =>
+    staff(a, r, {
+      CLINICAL_EXEC: always(),
+      OPS_EXEC: always(),
+      CARE_COORDINATOR: ifAssignedCoordinator(),
+    }),
+  'quote.manage': (a, r) => staff(a, r, { CARE_COORDINATOR: ifAssignedCoordinator() }),
+  'contract.sign': (a, r) =>
+    a.kind === 'family' ? (a.householdId === r.householdId ? allow() : DENY_SCOPE) : DENY_ROLE,
+
+  // Edit rate table, bands, calendars: CE Yes (dual approval if money-affecting) | OE Yes
+  'config.edit': (a, r) =>
+    staff(a, r, {
+      CLINICAL_EXEC: (_actor, res) => allow(undefined, res.moneyAffecting ? ['DUAL_APPROVAL'] : []),
+      OPS_EXEC: always(),
+    }),
+
+  // Approve Monday reconciliation: CE Yes | OE backup only when delegated
+  'reconciliation.approve': (a, r) =>
+    staff(a, r, {
+      CLINICAL_EXEC: always(),
+      OPS_EXEC: (actor) =>
+        actor.delegations?.includes('RECONCILIATION_APPROVAL')
+          ? allow()
+          : deny('Ops Exec approves reconciliation only when delegated'),
+    }),
+
+  // Approve clinical hours: CE Yes | CC final sign-off after | Nurse submit own
+  // Approve non-clinical hours: OE Yes | CC final sign-off after | Nurse submit own
+  'timesheet.submit': (a, r) =>
+    a.kind === 'nurse' ? (a.nurseId === r.nurseId ? allow() : DENY_SCOPE) : DENY_ROLE,
+  'timesheet.approve.clinical': (a, r) => staff(a, r, { CLINICAL_EXEC: always() }),
+  'timesheet.approve.nonClinical': (a, r) => staff(a, r, { OPS_EXEC: always() }),
+  'timesheet.signoff.final': (a, r) => staff(a, r, { CARE_COORDINATOR: always() }),
+
+  // Assign nurses to shifts: CE View | OE View | CC Yes (assigned episodes) | Nurse view own |
+  // Family view first name + role
+  'shift.view': (a, r) => {
+    if (a.kind === 'nurse')
+      return r.assignedNurseIds.includes(a.nurseId) ? allow('OWN') : DENY_SCOPE;
+    if (a.kind === 'family') {
+      return a.householdId === r.householdId ? allow('FIRST_NAME_AND_ROLE') : DENY_SCOPE;
+    }
+    return staff(a, r, {
+      CLINICAL_EXEC: always('FULL'),
+      OPS_EXEC: always('FULL'),
+      CARE_COORDINATOR: ifAssignedCoordinator('FULL'),
+    });
+  },
+  'shift.assign': (a, r) => staff(a, r, { CARE_COORDINATOR: ifAssignedCoordinator() }),
+
+  // Force Bench Hold / Inactive: CE Yes | OE Yes | Nurse see own status
+  'nurse.forceHoldOrInactive': (a, r) =>
+    staff(a, r, { CLINICAL_EXEC: always(), OPS_EXEC: always() }),
+  'nurse.status.view': (a, r) => {
+    if (a.kind === 'nurse') return a.nurseId === r.nurseId ? allow('OWN') : DENY_SCOPE;
+    return staff(a, r, { CLINICAL_EXEC: always(), OPS_EXEC: always() });
+  },
+
+  // Contractor pay amounts: CE Yes | OE Yes | Nurse own only
+  'pay.view': (a, r) => {
+    if (a.kind === 'nurse') return a.nurseId === r.nurseId ? allow('OWN') : DENY_SCOPE;
+    return staff(a, r, { CLINICAL_EXEC: always(), OPS_EXEC: always() });
+  },
+
+  // Family retainer and invoices: CE Yes | OE Yes | CC read only | Family own household
+  'billing.view': (a, r) => {
+    if (a.kind === 'family')
+      return a.householdId === r.householdId ? allow('OWN_HOUSEHOLD') : DENY_SCOPE;
+    return staff(a, r, {
+      CLINICAL_EXEC: always(),
+      OPS_EXEC: always(),
+      CARE_COORDINATOR: always('READ_ONLY'),
+    });
+  },
+  'billing.manage': (a, r) => staff(a, r, { CLINICAL_EXEC: always(), OPS_EXEC: always() }),
+
+  // Assessment recordings: CE Yes | OE Yes
+  'assessmentRecording.view': (a, r) =>
+    staff(a, r, { CLINICAL_EXEC: always(), OPS_EXEC: always() }),
+
+  // Patient detail level: staff operational profile + flags | nurse display name/working ID,
+  // address, operational instructions | family own household | partner initials + milestones
+  'patient.view': (a, r) => {
+    switch (a.kind) {
+      case 'nurse':
+        return r.currentNurseIds.includes(a.nurseId) ? allow('NURSE_OPERATIONAL') : DENY_SCOPE;
+      case 'family':
+        return a.householdId === r.householdId ? allow('OWN_HOUSEHOLD') : DENY_SCOPE;
+      case 'partner':
+        return r.referringPartnerId !== null && a.partnerId === r.referringPartnerId
+          ? allow('MASKED_MILESTONES')
+          : DENY_SCOPE;
+      case 'staff':
+        return staff(a, r, {
+          CLINICAL_EXEC: always('OPERATIONAL_PROFILE'),
+          OPS_EXEC: always('OPERATIONAL_PROFILE'),
+          CARE_COORDINATOR: always('OPERATIONAL_PROFILE'),
+          MEDICAL_ASSISTANT: always('OPERATIONAL_PROFILE'),
+        });
+    }
+  },
+
+  // Clinical note text: never (it stays in the clinical record system).
+  'clinicalNote.view': () => deny('clinical note text never leaves the clinical record system'),
+};
+
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+
+export function authorize<A extends Action>(
+  actor: Actor,
+  action: A,
+  resource: ActionResources[A],
+): Decision {
+  const rule = RULES[action] as ((a: Actor, r: ActionResources[A]) => Decision) | undefined;
+  if (!rule) return deny(`unknown action ${String(action)}`);
+  return rule(actor, resource);
+}
+
+export function can<A extends Action>(
+  actor: Actor,
+  action: A,
+  resource: ActionResources[A],
+): boolean {
+  return authorize(actor, action, resource).allowed;
+}
