@@ -1,0 +1,1397 @@
+// CareBridge Operations Platform: full Phase 1 schema (milestone M1).
+//
+// Every entity from the master plan's "Core domain model" is here, so later
+// portals add screens, not schema rewrites.
+//
+// HARD RULE: this is an operations system, not a clinical record. No model or
+// field may hold diagnoses, medications, vitals, allergies, labs, clinical
+// notes or care-plan text. From the clinical record system we store only
+// booleans and timestamps. `src/schema-privacy.test.ts` fails the build if any
+// model, field or enum name matches the clinical keyword list.
+//
+// Conventions:
+//   - IDs are UUIDv7. Human-readable codes (EOC-YYYY-####, REF-YYYY-####)
+//     are separate unique columns.
+//   - Money is integer cents (Int).
+//   - Timestamps are UTC (timestamptz); the episode's time zone is stored
+//     alongside.
+//   - Soft delete (`deletedAt`) on long-lived records; hard delete of an
+//     episode under legal hold is refused by a database trigger.
+//   - Ledgers and the audit log are append-only (database triggers).
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  moduleFormat           = "esm"
+  runtime                = "nodejs"
+  importFileExtension    = "ts"
+  generatedFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum RoleKey {
+  CLINICAL_EXEC
+  OPS_EXEC
+  CARE_COORDINATOR
+  MEDICAL_ASSISTANT
+  BILLING
+  AUDITOR
+}
+
+enum PortalAccountType {
+  NURSE
+  FAMILY
+  PARTNER
+}
+
+enum AccountStatus {
+  INVITED
+  ACTIVE
+  DISABLED
+}
+
+enum LeadSource {
+  WEB
+  PHONE
+  EMAIL
+  PARTNER
+}
+
+enum LeadStatus {
+  NEW
+  IN_PROGRESS
+  CONVERTED
+  CLOSED_LOST
+}
+
+enum ReferralMilestone {
+  SUBMITTED
+  CONTACTED
+  ASSESSMENT_SCHEDULED
+  QUOTED
+  CONTRACTED
+  CARE_STARTED
+  CLOSED_NOT_ADMITTED
+}
+
+enum EpisodeStage {
+  INTAKE
+  DISCOVERY
+  QUOTED
+  CONTRACTED
+  ACTIVE
+  PAUSED
+  CLOSED
+}
+
+enum ComplexityBand {
+  GREEN
+  YELLOW
+  RED
+}
+
+enum CareIntensity {
+  SCHEDULED_HOURS
+  ROUND_THE_CLOCK
+}
+
+enum RateTableStatus {
+  DRAFT
+  ACTIVE
+  RETIRED
+}
+
+enum QuoteStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  SUPERSEDED
+}
+
+enum EnvelopeStatus {
+  NOT_SENT
+  SENT
+  VIEWED
+  SIGNED
+  DECLINED
+  VOIDED
+}
+
+enum LedgerEntryKind {
+  DEPOSIT
+  DRAWDOWN
+  REFUND
+  ADJUSTMENT
+}
+
+enum PaymentMethodType {
+  CARD
+  ACH
+  CHECK
+  WIRE
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PAID
+  VOID
+}
+
+enum ReconciliationStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum NurseRoleTier {
+  RN
+  LPN
+  CNA
+}
+
+enum NurseStage {
+  APPLIED
+  CREDENTIALING
+  CONTRACT_SENT
+  BENCH_APPROVED
+  BENCH_HOLD
+  INACTIVE
+}
+
+enum CredentialType {
+  LICENCE
+  CPR
+  TB
+  BACKGROUND
+}
+
+enum CredentialStatus {
+  MISSING
+  SUBMITTED
+  VERIFIED
+  EXPIRING
+  EXPIRED
+  REJECTED
+}
+
+enum ShiftStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum AssignmentStatus {
+  ASSIGNED
+  RELEASED
+  COMPLETED
+}
+
+enum ClockEventKind {
+  IN
+  OUT
+}
+
+enum GeoExceptionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum HoursType {
+  CLINICAL
+  NON_CLINICAL
+}
+
+enum SurchargeTag {
+  HOLIDAY
+  RUSH
+}
+
+enum TimesheetStatus {
+  DRAFT
+  SUBMITTED
+  IN_REVIEW
+  APPROVED
+  EXCEPTION
+  HELD_FOR_DOCUMENTATION
+}
+
+enum ApprovalStep {
+  CLINICAL_EXEC
+  OPS_EXEC
+  CC_FINAL
+}
+
+enum ApprovalDecision {
+  APPROVED
+  REJECTED
+  RETURNED
+}
+
+enum PayoutStatus {
+  PENDING
+  HELD
+  READY
+  PAID
+  FAILED
+}
+
+enum PayoutHoldReason {
+  HOURS_NOT_APPROVED
+  DOCUMENTATION_INCOMPLETE
+  TAX_FORMS_INCOMPLETE
+}
+
+enum TaskType {
+  HANDOFF
+  CREDENTIAL_IMPACT
+  GEO_EXCEPTION
+  TIMESHEET_EXCEPTION
+  RESTAFFING
+  CALLBACK
+  OTHER
+}
+
+enum TaskStatus {
+  OPEN
+  IN_PROGRESS
+  DONE
+  CANCELLED
+}
+
+enum PartnerTier {
+  PARTNER
+  PREFERRED
+  ELITE
+  CHAMPION
+}
+
+enum GoLiveGateItemKey {
+  BAA_HOSTING
+  BAA_DATABASE
+  BAA_E_SIGNATURE
+  BAA_SMS
+  BAA_PAYMENTS
+  BAA_PAYOUTS
+  CLINICAL_RECORD_CONNECTION
+  PAYMENT_MERCHANT
+  PAYOUT_RAIL
+  BACKGROUND_CHECK_VENDOR
+  RATE_SEED
+}
+
+enum GateItemStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  GREEN
+}
+
+enum AuditActorType {
+  STAFF
+  PORTAL_ACCOUNT
+  SYSTEM
+}
+
+// ---------------------------------------------------------------------------
+// Identity
+// ---------------------------------------------------------------------------
+
+model StaffUser {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  email        String        @unique
+  firstName    String
+  lastName     String
+  status       AccountStatus @default(INVITED)
+  // Auth.js credentials and MFA (M2). Hash only, never the password.
+  passwordHash String?
+  mfaEnabledAt DateTime?     @db.Timestamptz(3)
+  lastLoginAt  DateTime?     @db.Timestamptz(3)
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+  deletedAt    DateTime?     @db.Timestamptz(3)
+
+  roles                  StaffUserRole[]
+  coordinatedEpisodes    Episode[]             @relation("EpisodeCoordinator")
+  assignedLeads          Lead[]                @relation("LeadAssignee")
+  verifiedCredentials    Credential[]          @relation("CredentialVerifier")
+  shiftAssignmentsMade   ShiftAssignment[]     @relation("ShiftAssigner")
+  reviewedGeoExceptions  GeoException[]        @relation("GeoExceptionReviewer")
+  timesheetApprovals     TimesheetApproval[]   @relation("TimesheetApprover")
+  ownedTasks             Task[]                @relation("TaskOwner")
+  createdTasks           Task[]                @relation("TaskCreator")
+  approvedReconciliation ReconciliationDraft[] @relation("ReconciliationApprover")
+  confirmedGateItems     GoLiveGate[]          @relation("GateConfirmer")
+  quoteVersionsCreated   QuoteVersion[]        @relation("QuoteVersionCreator")
+  ledgerEntriesCreated   LedgerEntry[]         @relation("LedgerEntryCreator")
+  channelMessages        ChannelMessage[]      @relation("ChannelMessageStaffAuthor")
+}
+
+model Role {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  key         RoleKey  @unique
+  name        String
+  description String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  staffUsers StaffUserRole[]
+}
+
+model StaffUserRole {
+  staffUserId String   @db.Uuid
+  roleId      String   @db.Uuid
+  grantedAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  staffUser StaffUser @relation(fields: [staffUserId], references: [id])
+  role      Role      @relation(fields: [roleId], references: [id])
+
+  @@id([staffUserId, roleId])
+  @@index([roleId])
+}
+
+/// One login per external person (nurse, family member or payer, partner staff).
+/// Kept separate from StaffUser: external and internal users never share a login model.
+model PortalAccount {
+  id              String            @id @default(uuid(7)) @db.Uuid
+  type            PortalAccountType
+  email           String            @unique
+  emailVerifiedAt DateTime?         @db.Timestamptz(3)
+  phone           String?
+  status          AccountStatus     @default(INVITED)
+  passwordHash    String?
+  mfaEnabledAt    DateTime?         @db.Timestamptz(3)
+  lastLoginAt     DateTime?         @db.Timestamptz(3)
+  createdAt       DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime          @updatedAt @db.Timestamptz(3)
+  deletedAt       DateTime?         @db.Timestamptz(3)
+
+  nurseProfile       NurseProfile?
+  familyPayerContact FamilyPayerContact?
+  partnerContact     PartnerContact?
+  channelMessages    ChannelMessage[]    @relation("ChannelMessagePortalAuthor")
+}
+
+// ---------------------------------------------------------------------------
+// Household
+// ---------------------------------------------------------------------------
+
+model Household {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  name             String
+  // Service address (operational; nurses see it for assigned shifts only).
+  addressLine1     String
+  addressLine2     String?
+  city             String
+  region           String
+  postalCode       String
+  // Geocoded service location, used for the clock-in geofence.
+  latitude         Decimal   @db.Decimal(9, 6)
+  longitude        Decimal   @db.Decimal(9, 6)
+  timeZone         String
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt        DateTime? @db.Timestamptz(3)
+
+  members  Member[]
+  contacts FamilyPayerContact[]
+  episodes Episode[]
+}
+
+/// The patient. Identity and display fields only; nothing clinical.
+model Member {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  householdId String    @db.Uuid
+  firstName   String
+  lastName    String
+  /// What nurses see, e.g. "Margaret".
+  displayName String
+  /// Initials or masked name for partner views, e.g. "M. T.".
+  maskedName  String
+  /// Stable non-identifying reference, e.g. "MBR-0001".
+  workingId   String    @unique
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt   DateTime? @db.Timestamptz(3)
+
+  household Household @relation(fields: [householdId], references: [id])
+  episodes  Episode[]
+
+  @@index([householdId])
+}
+
+model FamilyPayerContact {
+  id                      String    @id @default(uuid(7)) @db.Uuid
+  householdId             String    @db.Uuid
+  portalAccountId         String?   @unique @db.Uuid
+  firstName               String
+  lastName                String
+  relationship            String?
+  email                   String?
+  phone                   String?
+  isPrimaryPayer          Boolean   @default(false)
+  // Consent before messaging: SMS or email only when recorded.
+  smsConsent              Boolean   @default(false)
+  smsConsentAt            DateTime? @db.Timestamptz(3)
+  emailConsent            Boolean   @default(false)
+  emailConsentAt          DateTime? @db.Timestamptz(3)
+  // Payment method verified with the processor (gate for Contracted -> Active).
+  paymentMethodReference  String?
+  paymentMethodVerifiedAt DateTime? @db.Timestamptz(3)
+  createdAt               DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt               DateTime? @db.Timestamptz(3)
+
+  household     Household      @relation(fields: [householdId], references: [id])
+  portalAccount PortalAccount? @relation(fields: [portalAccountId], references: [id])
+  agreements    Agreement[]
+  payments      Payment[]
+
+  @@index([householdId])
+}
+
+// ---------------------------------------------------------------------------
+// Intake
+// ---------------------------------------------------------------------------
+
+model Lead {
+  id               String     @id @default(uuid(7)) @db.Uuid
+  source           LeadSource
+  status           LeadStatus @default(NEW)
+  postalCode       String
+  contactName      String
+  contactPhone     String?
+  contactEmail     String?
+  receivedAt       DateTime   @default(now()) @db.Timestamptz(3)
+  // Callback SLA timer, computed from business hours at creation.
+  callbackDueAt    DateTime?  @db.Timestamptz(3)
+  firstContactedAt DateTime?  @db.Timestamptz(3)
+  assignedToId     String?    @db.Uuid
+  episodeId        String?    @unique @db.Uuid
+  createdAt        DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime   @updatedAt @db.Timestamptz(3)
+  deletedAt        DateTime?  @db.Timestamptz(3)
+
+  assignedTo StaffUser? @relation("LeadAssignee", fields: [assignedToId], references: [id])
+  episode    Episode?   @relation(fields: [episodeId], references: [id])
+  referral   Referral?
+
+  @@index([status, callbackDueAt])
+}
+
+model Referral {
+  id               String            @id @default(uuid(7)) @db.Uuid
+  /// REF-YYYY-####
+  referralCode     String            @unique
+  partnerId        String?           @db.Uuid
+  partnerContactId String?           @db.Uuid
+  leadId           String?           @unique @db.Uuid
+  milestone        ReferralMilestone @default(SUBMITTED)
+  /// Initials only; partners never see more.
+  memberInitials   String?
+  submittedAt      DateTime          @default(now()) @db.Timestamptz(3)
+  createdAt        DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime          @updatedAt @db.Timestamptz(3)
+  deletedAt        DateTime?         @db.Timestamptz(3)
+
+  partner        ReferralPartner? @relation(fields: [partnerId], references: [id])
+  partnerContact PartnerContact?  @relation(fields: [partnerContactId], references: [id])
+  lead           Lead?            @relation(fields: [leadId], references: [id])
+  pointsEntries  PointsLedger[]
+
+  @@index([partnerId])
+}
+
+// ---------------------------------------------------------------------------
+// Episode of Care (the hub record)
+// ---------------------------------------------------------------------------
+
+model Episode {
+  id                       String          @id @default(uuid(7)) @db.Uuid
+  /// EOC-YYYY-####
+  episodeCode              String          @unique
+  householdId              String          @db.Uuid
+  memberId                 String          @db.Uuid
+  stage                    EpisodeStage    @default(INTAKE)
+  stageChangedAt           DateTime        @default(now()) @db.Timestamptz(3)
+  complexityBand           ComplexityBand?
+  serviceLine              String?
+  intensity                CareIntensity?
+  coordinatorId            String?         @db.Uuid
+  /// IANA zone of the service address; all timestamps are UTC alongside this.
+  timeZone                 String
+  /// Operational only (access, parking, pets, door codes). Never clinical.
+  operationalInstructions  String?
+  startDate                DateTime?       @db.Date
+  endDate                  DateTime?       @db.Date
+  // Flags received from the clinical record system: booleans and timestamps only.
+  carePlanCreated          Boolean         @default(false)
+  carePlanCreatedAt        DateTime?       @db.Timestamptz(3)
+  questionnaireCompleted   Boolean         @default(false)
+  questionnaireCompletedAt DateTime?       @db.Timestamptz(3)
+  // Legal hold: an episode under hold can never be hard-deleted (DB trigger).
+  legalHold                Boolean         @default(false)
+  legalHoldAt              DateTime?       @db.Timestamptz(3)
+  createdAt                DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime        @updatedAt @db.Timestamptz(3)
+  deletedAt                DateTime?       @db.Timestamptz(3)
+
+  household      Household           @relation(fields: [householdId], references: [id])
+  member         Member              @relation(fields: [memberId], references: [id])
+  coordinator    StaffUser?          @relation("EpisodeCoordinator", fields: [coordinatorId], references: [id])
+  lead           Lead?
+  quotes         Quote[]
+  rateSheets     RateSheet[]
+  agreements     Agreement[]
+  changeOrders   ChangeOrder[]
+  retainerWallet RetainerWallet?
+  payments       Payment[]
+  invoices       Invoice[]
+  nteCaps        NteCap[]
+  shifts         Shift[]
+  channel        EpisodeChannel?
+  tasks          Task[]
+
+  @@index([stage])
+  @@index([coordinatorId])
+  @@index([householdId])
+}
+
+// ---------------------------------------------------------------------------
+// Commercial
+// ---------------------------------------------------------------------------
+
+model RateTable {
+  id        String          @id @default(uuid(7)) @db.Uuid
+  name      String          @unique
+  status    RateTableStatus @default(DRAFT)
+  createdAt DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime        @updatedAt @db.Timestamptz(3)
+
+  versions RateVersion[]
+}
+
+model RateVersion {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  rateTableId   String    @db.Uuid
+  version       Int
+  effectiveFrom DateTime  @db.Date
+  /// Rate lines in integer cents; structure defined in Phase 2.
+  lines         Json
+  lockedAt      DateTime? @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+
+  rateTable     RateTable      @relation(fields: [rateTableId], references: [id])
+  quoteVersions QuoteVersion[]
+  rateSheets    RateSheet[]
+
+  @@unique([rateTableId, version])
+}
+
+model Quote {
+  id        String      @id @default(uuid(7)) @db.Uuid
+  episodeId String      @db.Uuid
+  status    QuoteStatus @default(DRAFT)
+  createdAt DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime    @updatedAt @db.Timestamptz(3)
+
+  episode  Episode        @relation(fields: [episodeId], references: [id])
+  versions QuoteVersion[]
+
+  @@index([episodeId])
+}
+
+model QuoteVersion {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  quoteId        String    @db.Uuid
+  version        Int
+  rateVersionId  String    @db.Uuid
+  weeklyNteCents Int
+  lines          Json
+  createdById    String?   @db.Uuid
+  sentAt         DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+
+  quote       Quote       @relation(fields: [quoteId], references: [id])
+  rateVersion RateVersion @relation(fields: [rateVersionId], references: [id])
+  createdBy   StaffUser?  @relation("QuoteVersionCreator", fields: [createdById], references: [id])
+  agreements  Agreement[]
+  rateSheets  RateSheet[]
+
+  @@unique([quoteId, version])
+}
+
+/// The episode's agreed rates. Locked after signature; change only via a signed ChangeOrder.
+model RateSheet {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  episodeId      String    @db.Uuid
+  quoteVersionId String?   @db.Uuid
+  rateVersionId  String    @db.Uuid
+  lines          Json
+  lockedAt       DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+
+  episode      Episode       @relation(fields: [episodeId], references: [id])
+  quoteVersion QuoteVersion? @relation(fields: [quoteVersionId], references: [id])
+  rateVersion  RateVersion   @relation(fields: [rateVersionId], references: [id])
+  agreement    Agreement?
+  changeOrders ChangeOrder[]
+
+  @@index([episodeId])
+}
+
+model Agreement {
+  id                String         @id @default(uuid(7)) @db.Uuid
+  episodeId         String         @db.Uuid
+  quoteVersionId    String?        @db.Uuid
+  rateSheetId       String?        @unique @db.Uuid
+  signedByContactId String?        @db.Uuid
+  envelopeId        String?        @unique
+  status            EnvelopeStatus @default(NOT_SENT)
+  documentVersion   String
+  sentAt            DateTime?      @db.Timestamptz(3)
+  signedAt          DateTime?      @db.Timestamptz(3)
+  createdAt         DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @db.Timestamptz(3)
+
+  episode      Episode             @relation(fields: [episodeId], references: [id])
+  quoteVersion QuoteVersion?       @relation(fields: [quoteVersionId], references: [id])
+  rateSheet    RateSheet?          @relation(fields: [rateSheetId], references: [id])
+  signedBy     FamilyPayerContact? @relation(fields: [signedByContactId], references: [id])
+  changeOrders ChangeOrder[]
+
+  @@index([episodeId])
+}
+
+model ChangeOrder {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  episodeId   String         @db.Uuid
+  agreementId String         @db.Uuid
+  rateSheetId String?        @db.Uuid
+  summary     String
+  envelopeId  String?        @unique
+  status      EnvelopeStatus @default(NOT_SENT)
+  signedAt    DateTime?      @db.Timestamptz(3)
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime       @updatedAt @db.Timestamptz(3)
+
+  episode   Episode    @relation(fields: [episodeId], references: [id])
+  agreement Agreement  @relation(fields: [agreementId], references: [id])
+  rateSheet RateSheet? @relation(fields: [rateSheetId], references: [id])
+
+  @@index([episodeId])
+}
+
+// ---------------------------------------------------------------------------
+// Money in
+// ---------------------------------------------------------------------------
+
+model RetainerWallet {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  episodeId        String   @unique @db.Uuid
+  /// Balance the family is asked to keep funded. Balance itself = sum of ledger.
+  targetBalanceCents Int    @default(0)
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
+
+  episode       Episode       @relation(fields: [episodeId], references: [id])
+  ledgerEntries LedgerEntry[]
+  payments      Payment[]
+}
+
+/// Append-only (UPDATE and DELETE are rejected by a database trigger).
+/// Signed amount: deposits positive, drawdowns negative.
+model LedgerEntry {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  walletId    String          @db.Uuid
+  kind        LedgerEntryKind
+  amountCents Int
+  occurredAt  DateTime        @default(now()) @db.Timestamptz(3)
+  paymentId   String?         @db.Uuid
+  invoiceId   String?         @db.Uuid
+  memo        String?
+  createdById String?         @db.Uuid
+  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
+
+  wallet    RetainerWallet @relation(fields: [walletId], references: [id])
+  payment   Payment?       @relation(fields: [paymentId], references: [id])
+  invoice   Invoice?       @relation(fields: [invoiceId], references: [id])
+  createdBy StaffUser?     @relation("LedgerEntryCreator", fields: [createdById], references: [id])
+
+  @@index([walletId, occurredAt])
+}
+
+model Payment {
+  id                 String            @id @default(uuid(7)) @db.Uuid
+  episodeId          String            @db.Uuid
+  walletId           String?           @db.Uuid
+  payerContactId     String?           @db.Uuid
+  method             PaymentMethodType
+  status             PaymentStatus     @default(PENDING)
+  amountCents        Int
+  processorReference String?           @unique
+  receivedAt         DateTime?         @db.Timestamptz(3)
+  createdAt          DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime          @updatedAt @db.Timestamptz(3)
+
+  episode       Episode             @relation(fields: [episodeId], references: [id])
+  wallet        RetainerWallet?     @relation(fields: [walletId], references: [id])
+  payerContact  FamilyPayerContact? @relation(fields: [payerContactId], references: [id])
+  ledgerEntries LedgerEntry[]
+
+  @@index([episodeId])
+}
+
+model Invoice {
+  id            String        @id @default(uuid(7)) @db.Uuid
+  episodeId     String        @db.Uuid
+  invoiceNumber String        @unique
+  periodStart   DateTime      @db.Date
+  periodEnd     DateTime      @db.Date
+  totalCents    Int
+  status        InvoiceStatus @default(DRAFT)
+  issuedAt      DateTime?     @db.Timestamptz(3)
+  dueAt         DateTime?     @db.Timestamptz(3)
+  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @db.Timestamptz(3)
+
+  episode       Episode       @relation(fields: [episodeId], references: [id])
+  ledgerEntries LedgerEntry[]
+
+  @@index([episodeId])
+}
+
+/// Weekly Not-To-Exceed cap per episode (Mon-Sun week).
+model NteCap {
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  episodeId          String    @db.Uuid
+  weekStart          DateTime  @db.Date
+  capCents           Int
+  notifyThresholdPct Int       @default(80)
+  notifiedAt         DateTime? @db.Timestamptz(3)
+  createdAt          DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @db.Timestamptz(3)
+
+  episode Episode @relation(fields: [episodeId], references: [id])
+
+  @@unique([episodeId, weekStart])
+}
+
+// ---------------------------------------------------------------------------
+// Reconciliation
+// ---------------------------------------------------------------------------
+
+/// Mon-Sun period. Never auto-approved: approval needs a Clinical Exec (or delegated Ops Exec).
+model ReconciliationDraft {
+  id           String               @id @default(uuid(7)) @db.Uuid
+  periodStart  DateTime             @unique @db.Date
+  periodEnd    DateTime             @db.Date
+  status       ReconciliationStatus @default(DRAFT)
+  summary      Json?
+  preparedAt   DateTime             @default(now()) @db.Timestamptz(3)
+  approvedById String?              @db.Uuid
+  approvedAt   DateTime?            @db.Timestamptz(3)
+  createdAt    DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime             @updatedAt @db.Timestamptz(3)
+
+  approvedBy StaffUser? @relation("ReconciliationApprover", fields: [approvedById], references: [id])
+}
+
+// ---------------------------------------------------------------------------
+// Workforce
+// ---------------------------------------------------------------------------
+
+model Zone {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  nurses       NurseProfile[]
+  zipAllowlist ZipAllowlist[]
+}
+
+model NurseProfile {
+  id                  String        @id @default(uuid(7)) @db.Uuid
+  portalAccountId     String        @unique @db.Uuid
+  legalName           String
+  displayName         String
+  roleTier            NurseRoleTier
+  stage               NurseStage    @default(APPLIED)
+  stageChangedAt      DateTime      @default(now()) @db.Timestamptz(3)
+  zoneId              String?       @db.Uuid
+  languages           String[]
+  specialties         String[]
+  /// Weekly availability pattern: day-of-week x time windows.
+  availability        Json          @default("[]")
+  /// Contractor hourly pay rate (master plan assumption 4).
+  hourlyRateCents     Int?
+  taxFormsComplete    Boolean       @default(false)
+  taxFormsCompletedAt DateTime?     @db.Timestamptz(3)
+  benchHoldReason     String?
+  createdAt           DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime      @updatedAt @db.Timestamptz(3)
+  deletedAt           DateTime?     @db.Timestamptz(3)
+
+  portalAccount          PortalAccount            @relation(fields: [portalAccountId], references: [id])
+  zone                   Zone?                    @relation(fields: [zoneId], references: [id])
+  credentials            Credential[]
+  contractorAgreements   ContractorAgreement[]
+  privacyAcknowledgements PrivacyAcknowledgement[]
+  shiftAssignments       ShiftAssignment[]
+  clockEvents            ClockEvent[]
+  geoExceptions          GeoException[]
+  checklistCompletions   ChecklistCompletion[]
+  timesheets             Timesheet[]
+  payouts                Payout[]
+  tasks                  Task[]
+
+  @@index([stage])
+  @@index([zoneId])
+}
+
+model Credential {
+  id              String           @id @default(uuid(7)) @db.Uuid
+  nurseId         String           @db.Uuid
+  type            CredentialType
+  status          CredentialStatus @default(MISSING)
+  issuedOn        DateTime?        @db.Date
+  expiresOn       DateTime?        @db.Date
+  verifiedById    String?          @db.Uuid
+  verifiedAt      DateTime?        @db.Timestamptz(3)
+  rejectionReason String?
+  createdAt       DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @db.Timestamptz(3)
+
+  nurse      NurseProfile         @relation(fields: [nurseId], references: [id])
+  verifiedBy StaffUser?           @relation("CredentialVerifier", fields: [verifiedById], references: [id])
+  documents  CredentialDocument[]
+  alerts     CredentialAlert[]
+
+  @@unique([nurseId, type])
+  @@index([status, expiresOn])
+}
+
+model CredentialDocument {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  credentialId     String   @db.Uuid
+  /// Object key in the private bucket; served only via short-lived signed URLs.
+  storageKey       String   @unique
+  originalFilename String
+  mimeType         String
+  sizeBytes        Int
+  uploadedAt       DateTime @default(now()) @db.Timestamptz(3)
+
+  credential Credential @relation(fields: [credentialId], references: [id])
+
+  @@index([credentialId])
+}
+
+/// One alert per credential, per threshold (60/30/14 days), per expiry date.
+model CredentialAlert {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  credentialId String   @db.Uuid
+  threshold    Int
+  expiresOn    DateTime @db.Date
+  sentAt       DateTime @default(now()) @db.Timestamptz(3)
+
+  credential Credential @relation(fields: [credentialId], references: [id])
+
+  @@unique([credentialId, threshold, expiresOn])
+}
+
+model ContractorAgreement {
+  id              String         @id @default(uuid(7)) @db.Uuid
+  nurseId         String         @db.Uuid
+  envelopeId      String?        @unique
+  status          EnvelopeStatus @default(NOT_SENT)
+  documentVersion String
+  sentAt          DateTime?      @db.Timestamptz(3)
+  signedAt        DateTime?      @db.Timestamptz(3)
+  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @db.Timestamptz(3)
+
+  nurse NurseProfile @relation(fields: [nurseId], references: [id])
+
+  @@index([nurseId])
+}
+
+model PrivacyAcknowledgement {
+  id              String         @id @default(uuid(7)) @db.Uuid
+  nurseId         String         @db.Uuid
+  envelopeId      String?        @unique
+  status          EnvelopeStatus @default(NOT_SENT)
+  documentVersion String
+  sentAt          DateTime?      @db.Timestamptz(3)
+  signedAt        DateTime?      @db.Timestamptz(3)
+  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @db.Timestamptz(3)
+
+  nurse NurseProfile @relation(fields: [nurseId], references: [id])
+
+  @@index([nurseId])
+}
+
+// ---------------------------------------------------------------------------
+// Scheduling
+// ---------------------------------------------------------------------------
+
+model ChecklistTemplate {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  name      String
+  version   Int      @default(1)
+  /// Operational items only, e.g. [{ "key": "handover", "label": "Handover to relief nurse" }].
+  items     Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  shifts Shift[]
+
+  @@unique([name, version])
+}
+
+/// Length is 8 h to 16 h (BR-6), also enforced by a database CHECK constraint.
+model Shift {
+  id                      String        @id @default(uuid(7)) @db.Uuid
+  episodeId               String        @db.Uuid
+  roleTier                NurseRoleTier
+  startsAt                DateTime      @db.Timestamptz(3)
+  endsAt                  DateTime      @db.Timestamptz(3)
+  checklistTemplateId     String?       @db.Uuid
+  replacementRequired     Boolean       @default(false)
+  status                  ShiftStatus   @default(SCHEDULED)
+  // Flag from the clinical record system (BR-11): boolean and timestamp only.
+  documentationComplete   Boolean       @default(false)
+  documentationCompleteAt DateTime?     @db.Timestamptz(3)
+  createdAt               DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime      @updatedAt @db.Timestamptz(3)
+  deletedAt               DateTime?     @db.Timestamptz(3)
+
+  episode              Episode               @relation(fields: [episodeId], references: [id])
+  checklistTemplate    ChecklistTemplate?    @relation(fields: [checklistTemplateId], references: [id])
+  assignments          ShiftAssignment[]
+  clockEvents          ClockEvent[]
+  geoExceptions        GeoException[]
+  checklistCompletions ChecklistCompletion[]
+  timesheet            Timesheet?
+  tasks                Task[]
+
+  @@index([episodeId, startsAt])
+  @@index([startsAt])
+}
+
+/// At most one ASSIGNED row per shift (partial unique index in the migration).
+model ShiftAssignment {
+  id            String           @id @default(uuid(7)) @db.Uuid
+  shiftId       String           @db.Uuid
+  nurseId       String           @db.Uuid
+  assignedById  String           @db.Uuid
+  status        AssignmentStatus @default(ASSIGNED)
+  assignedAt    DateTime         @default(now()) @db.Timestamptz(3)
+  releasedAt    DateTime?        @db.Timestamptz(3)
+  releaseReason String?
+  createdAt     DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime         @updatedAt @db.Timestamptz(3)
+
+  shift      Shift        @relation(fields: [shiftId], references: [id])
+  nurse      NurseProfile @relation(fields: [nurseId], references: [id])
+  assignedBy StaffUser    @relation("ShiftAssigner", fields: [assignedById], references: [id])
+
+  @@index([nurseId, status])
+  @@index([shiftId])
+}
+
+model ClockEvent {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  shiftId        String         @db.Uuid
+  nurseId        String         @db.Uuid
+  kind           ClockEventKind
+  at             DateTime       @db.Timestamptz(3)
+  lat            Decimal        @db.Decimal(9, 6)
+  lng            Decimal        @db.Decimal(9, 6)
+  accuracyM      Int
+  distanceM      Int
+  accepted       Boolean
+  geoExceptionId String?        @unique @db.Uuid
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+
+  shift        Shift         @relation(fields: [shiftId], references: [id])
+  nurse        NurseProfile  @relation(fields: [nurseId], references: [id])
+  geoException GeoException? @relation(fields: [geoExceptionId], references: [id])
+
+  @@index([shiftId, kind])
+}
+
+model GeoException {
+  id              String             @id @default(uuid(7)) @db.Uuid
+  shiftId         String             @db.Uuid
+  nurseId         String             @db.Uuid
+  kind            ClockEventKind
+  /// The clock event as attempted (time, position, accuracy), recorded as pending.
+  clockEventDraft Json
+  reason          String
+  status          GeoExceptionStatus @default(PENDING)
+  reviewedById    String?            @db.Uuid
+  reviewedAt      DateTime?          @db.Timestamptz(3)
+  createdAt       DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime           @updatedAt @db.Timestamptz(3)
+
+  shift      Shift        @relation(fields: [shiftId], references: [id])
+  nurse      NurseProfile @relation(fields: [nurseId], references: [id])
+  reviewedBy StaffUser?   @relation("GeoExceptionReviewer", fields: [reviewedById], references: [id])
+  clockEvent ClockEvent?
+  task       Task?
+
+  @@index([status])
+}
+
+model ChecklistCompletion {
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  shiftId            String    @db.Uuid
+  itemKey            String
+  completedByNurseId String    @db.Uuid
+  completedAt        DateTime  @default(now()) @db.Timestamptz(3)
+
+  shift       Shift        @relation(fields: [shiftId], references: [id])
+  completedBy NurseProfile @relation(fields: [completedByNurseId], references: [id])
+
+  @@unique([shiftId, itemKey])
+}
+
+// ---------------------------------------------------------------------------
+// Timesheets
+// ---------------------------------------------------------------------------
+
+model Timesheet {
+  id                 String          @id @default(uuid(7)) @db.Uuid
+  shiftId            String          @unique @db.Uuid
+  nurseId            String          @db.Uuid
+  clinicalMinutes    Int             @default(0)
+  nonClinicalMinutes Int             @default(0)
+  surchargeTags      SurchargeTag[]
+  status             TimesheetStatus @default(DRAFT)
+  /// Clocked minus scheduled minutes (BR-9).
+  varianceMinutes    Int             @default(0)
+  submittedAt        DateTime?       @db.Timestamptz(3)
+  /// Set on first approval; the nurse can no longer edit after this (N-5.4).
+  lockedAt           DateTime?       @db.Timestamptz(3)
+  createdAt          DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime        @updatedAt @db.Timestamptz(3)
+
+  shift       Shift               @relation(fields: [shiftId], references: [id])
+  nurse       NurseProfile        @relation(fields: [nurseId], references: [id])
+  approvals   TimesheetApproval[]
+  payoutItem  PayoutItem?
+  tasks       Task[]
+
+  @@index([nurseId, status])
+}
+
+model TimesheetApproval {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  timesheetId String           @db.Uuid
+  step        ApprovalStep
+  decision    ApprovalDecision
+  byId        String           @db.Uuid
+  at          DateTime         @default(now()) @db.Timestamptz(3)
+  /// Operational comment only.
+  note        String?
+
+  timesheet Timesheet @relation(fields: [timesheetId], references: [id])
+  by        StaffUser @relation("TimesheetApprover", fields: [byId], references: [id])
+
+  @@index([timesheetId, step])
+}
+
+// ---------------------------------------------------------------------------
+// Money out
+// ---------------------------------------------------------------------------
+
+model Payout {
+  id            String             @id @default(uuid(7)) @db.Uuid
+  nurseId       String             @db.Uuid
+  periodStart   DateTime           @db.Date
+  periodEnd     DateTime           @db.Date
+  status        PayoutStatus       @default(PENDING)
+  /// Stored, not computed on the fly (BR-12).
+  holdReasons   PayoutHoldReason[]
+  totalCents    Int                @default(0)
+  railReference String?            @unique
+  paidAt        DateTime?          @db.Timestamptz(3)
+  createdAt     DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime           @updatedAt @db.Timestamptz(3)
+
+  nurse      NurseProfile @relation(fields: [nurseId], references: [id])
+  items      PayoutItem[]
+  remittance Remittance?
+
+  @@unique([nurseId, periodStart])
+  @@index([status])
+}
+
+model PayoutItem {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  payoutId    String   @db.Uuid
+  timesheetId String   @unique @db.Uuid
+  amountCents Int
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  payout    Payout    @relation(fields: [payoutId], references: [id])
+  timesheet Timesheet @relation(fields: [timesheetId], references: [id])
+
+  @@index([payoutId])
+}
+
+model Remittance {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  payoutId    String   @unique @db.Uuid
+  storageKey  String   @unique
+  generatedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  payout Payout @relation(fields: [payoutId], references: [id])
+}
+
+// ---------------------------------------------------------------------------
+// Collaboration
+// ---------------------------------------------------------------------------
+
+model EpisodeChannel {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  episodeId String   @unique @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  episode  Episode          @relation(fields: [episodeId], references: [id])
+  messages ChannelMessage[]
+}
+
+/// Operational messages only. Exactly one author column is set (CHECK constraint).
+model ChannelMessage {
+  id                    String   @id @default(uuid(7)) @db.Uuid
+  channelId             String   @db.Uuid
+  authorStaffId         String?  @db.Uuid
+  authorPortalAccountId String?  @db.Uuid
+  body                  String
+  /// Soft warning raised when the body matched clinical keywords (never a silent block).
+  clinicalWarning       Boolean  @default(false)
+  clinicalWarningTerms  String[]
+  createdAt             DateTime @default(now()) @db.Timestamptz(3)
+
+  channel             EpisodeChannel @relation(fields: [channelId], references: [id])
+  authorStaff         StaffUser?     @relation("ChannelMessageStaffAuthor", fields: [authorStaffId], references: [id])
+  authorPortalAccount PortalAccount? @relation("ChannelMessagePortalAuthor", fields: [authorPortalAccountId], references: [id])
+
+  @@index([channelId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Ops
+// ---------------------------------------------------------------------------
+
+model Task {
+  id             String     @id @default(uuid(7)) @db.Uuid
+  type           TaskType
+  status         TaskStatus @default(OPEN)
+  title          String
+  description    String?
+  ownerId        String?    @db.Uuid
+  createdById    String?    @db.Uuid
+  dueAt          DateTime?  @db.Timestamptz(3)
+  completedAt    DateTime?  @db.Timestamptz(3)
+  episodeId      String?    @db.Uuid
+  nurseId        String?    @db.Uuid
+  shiftId        String?    @db.Uuid
+  timesheetId    String?    @db.Uuid
+  geoExceptionId String?    @unique @db.Uuid
+  createdAt      DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @db.Timestamptz(3)
+
+  owner        StaffUser?    @relation("TaskOwner", fields: [ownerId], references: [id])
+  createdBy    StaffUser?    @relation("TaskCreator", fields: [createdById], references: [id])
+  episode      Episode?      @relation(fields: [episodeId], references: [id])
+  nurse        NurseProfile? @relation(fields: [nurseId], references: [id])
+  shift        Shift?        @relation(fields: [shiftId], references: [id])
+  timesheet    Timesheet?    @relation(fields: [timesheetId], references: [id])
+  geoException GeoException? @relation(fields: [geoExceptionId], references: [id])
+
+  @@index([ownerId, status])
+  @@index([status, dueAt])
+}
+
+// ---------------------------------------------------------------------------
+// Partners
+// ---------------------------------------------------------------------------
+
+model ReferralPartner {
+  id        String      @id @default(uuid(7)) @db.Uuid
+  name      String      @unique
+  tier      PartnerTier @default(PARTNER)
+  active    Boolean     @default(true)
+  createdAt DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime    @updatedAt @db.Timestamptz(3)
+  deletedAt DateTime?   @db.Timestamptz(3)
+
+  contacts      PartnerContact[]
+  referrals     Referral[]
+  pointsEntries PointsLedger[]
+}
+
+model PartnerContact {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  partnerId       String    @db.Uuid
+  portalAccountId String?   @unique @db.Uuid
+  firstName       String
+  lastName        String
+  email           String?
+  phone           String?
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt       DateTime? @db.Timestamptz(3)
+
+  partner       ReferralPartner @relation(fields: [partnerId], references: [id])
+  portalAccount PortalAccount?  @relation(fields: [portalAccountId], references: [id])
+  referrals     Referral[]
+
+  @@index([partnerId])
+}
+
+/// Non-monetary points. Append-only (database trigger).
+model PointsLedger {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  partnerId  String   @db.Uuid
+  referralId String?  @db.Uuid
+  points     Int
+  reason     String
+  occurredAt DateTime @default(now()) @db.Timestamptz(3)
+
+  partner  ReferralPartner @relation(fields: [partnerId], references: [id])
+  referral Referral?       @relation(fields: [referralId], references: [id])
+
+  @@index([partnerId, occurredAt])
+}
+
+// ---------------------------------------------------------------------------
+// Config (admin-maintained; seeded in Phase 1)
+// ---------------------------------------------------------------------------
+
+model HolidayCalendar {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  date      DateTime @db.Date
+  name      String
+  region    String   @default("US")
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([date, region])
+}
+
+/// Opening hours per ISO weekday (1 = Monday ... 7 = Sunday), in minutes after local midnight.
+model BusinessHoursCalendar {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  dayOfWeek  Int      @unique
+  isOpen     Boolean  @default(true)
+  opensAtMin Int?
+  closesAtMin Int?
+  timeZone   String
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model ZipAllowlist {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  postalCode String   @unique
+  zoneId     String?  @db.Uuid
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  zone Zone? @relation(fields: [zoneId], references: [id])
+}
+
+model ComplexityBandConfig {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  band        ComplexityBand @unique
+  label       String
+  description String
+  sortOrder   Int
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime       @updatedAt @db.Timestamptz(3)
+}
+
+/// The Go-Live Gate board. ALLOW_REAL_PHI=true is refused unless every item is GREEN.
+model GoLiveGate {
+  id            String            @id @default(uuid(7)) @db.Uuid
+  itemKey       GoLiveGateItemKey @unique
+  label         String
+  status        GateItemStatus    @default(NOT_STARTED)
+  evidence      String?
+  confirmedById String?           @db.Uuid
+  confirmedAt   DateTime?         @db.Timestamptz(3)
+  createdAt     DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime          @updatedAt @db.Timestamptz(3)
+
+  confirmedBy StaffUser? @relation("GateConfirmer", fields: [confirmedById], references: [id])
+}
+
+/// Tunable business parameters (geofence radius, clock window, tolerances, keyword list...).
+model SystemSetting {
+  key         String   @id
+  value       Json
+  description String
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+}
+
+/// Per-prefix, per-year counters for EOC-YYYY-#### and REF-YYYY-#### codes.
+model IdSequence {
+  prefix    String
+  year      Int
+  lastValue Int      @default(0)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@id([prefix, year])
+}
+
+// ---------------------------------------------------------------------------
+// Audit
+// ---------------------------------------------------------------------------
+
+/// Every write, login and sensitive read. Append-only (database trigger).
+/// Actor IDs are plain columns (no foreign keys) so audit rows outlive anything.
+model AuditLog {
+  id                   String         @id @default(uuid(7)) @db.Uuid
+  occurredAt           DateTime       @default(now()) @db.Timestamptz(3)
+  actorType            AuditActorType
+  actorStaffId         String?        @db.Uuid
+  actorPortalAccountId String?        @db.Uuid
+  action               String
+  entityType           String
+  entityId             String?
+  before               Json?
+  after                Json?
+  ipAddress            String?
+  userAgent            String?
+  requestId            String?
+
+  @@index([entityType, entityId])
+  @@index([occurredAt])
+  @@index([actorStaffId])
+  @@index([actorPortalAccountId])
+}

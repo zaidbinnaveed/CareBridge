@@ -7,10 +7,25 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "generate": "prisma generate",
+    "format:schema": "prisma format",
+    "migrate:dev": "prisma migrate dev",
+    "migrate:deploy": "prisma migrate deploy",
+    "seed": "prisma db seed",
+    "db:reset": "prisma migrate reset --force",
+    "typecheck": "tsc --noEmit -p tsconfig.nogen.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@carebridge/domain": "workspace:*",
+    "@prisma/adapter-pg": "catalog:",
+    "@prisma/client": "catalog:",
+    "pg": "catalog:"
   },
   "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/pg": "catalog:",
+    "prisma": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

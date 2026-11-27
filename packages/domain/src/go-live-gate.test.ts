@@ -8,7 +8,7 @@ import {
   parseAllowRealPhi,
   stubGoLiveGateStatus,
   type GoLiveGateStatus,
-} from './go-live-gate';
+} from './go-live-gate.ts';
 
 const allGreen: GoLiveGateStatus = { greenItems: new Set(GO_LIVE_GATE_ITEMS) };
 

@@ -71,9 +71,80 @@ tests) all pass. `next build` with `ALLOW_REAL_PHI=false` succeeds.
   the gate board is backed by the database, move the check to a guard that runs before Next
   starts listening, and add a test proving no request is served when the gate refuses.
 
+## M1 – Full schema and seed (part 1 committed, unverified, 2026-11-27)
+
+Downloads (Docker, the Prisma engine) are deferred until the end by the owner's decision, and
+no Prisma CLI command has been run. Everything below is written and unit-tested but has **not**
+touched a database.
+
+### Built (commit "M1 (part 1): schema and seed, unverified")
+
+- `packages/domain`
+  - `ids.ts`: format, parse and validate `EOC-YYYY-####` and `REF-YYYY-####`. The sequence is
+    padded to at least 4 digits and is not capped (`EOC-2027-10000`); non-canonical forms such
+    as `EOC-2026-00001` are rejected.
+  - `time.ts`: calendar helpers in an explicit IANA zone. The ID year is the year in the
+    business time zone: 23:30 PKT on 31 December keeps that year, and 00:30 PKT on 1 January is
+    the new year even though UTC is still 31 December.
+  - `settings.ts`: typed SystemSetting keys, defaults and validation. The business time zone
+    defaults to `Asia/Karachi`, and runtime code reads it from the SystemSetting table
+    (`readSystemSettings` in `packages/db`). A missing or invalid setting fails loudly; there is
+    no silent default.
+  - `privacy/clinical-keywords.ts`: the clinical keyword list and identifier matcher.
+- `packages/db/prisma/schema.prisma`: 55 models covering every entity in the plan's domain
+  model, plus Zone, ChecklistTemplate, SystemSetting and IdSequence.
+- `packages/db/prisma/migrations/20261127000100_integrity_guards`: hand-written SQL.
+  - Append-only triggers on LedgerEntry, PointsLedger and AuditLog.
+  - The legal-hold delete block on Episode.
+  - CHECK constraints: uncapped ID formats, 8–16 h shifts, alert thresholds 60/30/14, upload
+    limits, one author per channel message, Mon–Sun periods, non-negative money.
+  - A partial unique index allowing one current assignment per shift.
+- `packages/db/src`
+  - ID allocator: one atomic upsert per prefix and year, taking the time zone read from
+    settings.
+  - Settings reader, and the Prisma client factory.
+  - Schema privacy test (no clinical model, field, enum or enum-value names).
+  - Schema coverage test (every plan entity and Phase 1 key field).
+- `packages/db/prisma/seed.ts`: inserts SystemSetting defaults first and reads the time zone back
+  from the table; nothing in the seed hard-codes it.
+- `packages/db` typecheck temporarily uses `tsconfig.nogen.json`, which skips the three files
+  that import the generated client: `src/client.ts`, `src/index.ts` and `prisma/seed.ts`.
+
+### Still needs the database (and the deferred downloads)
+
+1. **Schema validation**: `prisma format` and `prisma validate` on `schema.prisma`.
+2. **Client generation**: `prisma generate`, then switch the db `typecheck` script back to
+   `tsconfig.json`, delete `tsconfig.nogen.json`, and typecheck `client.ts`, `index.ts` and
+   `seed.ts`.
+3. **Migrations**: create `20261127000000_init` from the schema, then apply it and
+   `20261127000100_integrity_guards` to Postgres.
+4. **Seed run**: `prisma db seed` on the migrated database.
+5. **DB tests**: integration tests against Postgres.
+   - The ID allocator: concurrency, plus a year rollover in Asia/Karachi.
+   - Append-only triggers, the legal-hold delete block, the shift-length and other CHECK
+     constraints, and the one-current-assignment index.
+   - Settings read-back after seeding.
+
 ## Open questions
 
-1. **MinIO image.** MinIO no longer publishes on Docker Hub, and the quay.io tag in
-   `docker-compose.yml` is still unverified. Verify it once Docker works, or pick an alternative
-   S3-compatible store; the owner chooses.
-2. **TypeScript 7.** Revisit once typescript-eslint supports it.
+1. **Country.** Does CareBridge operate in Pakistan or the US? This affects currency (PKR vs
+   USD), postal codes vs ZIP, the privacy law, and nurse credential types. Nothing has been
+   changed yet; the seed still uses US-style ZIPs, US holidays and NY-style fictional addresses.
+2. **MinIO image.** Left marked unverified in `docker-compose.yml` until downloads are allowed.
+3. **TypeScript 7.** Revisit once typescript-eslint supports it.
+4. **Assumptions made in M1 (please confirm):**
+   - `serviceLine` is free text for now.
+   - Lead statuses are NEW / IN_PROGRESS / CONVERTED / CLOSED_LOST.
+   - Referral milestones are SUBMITTED, CONTACTED, ASSESSMENT_SCHEDULED, QUOTED, CONTRACTED,
+     CARE_STARTED, CLOSED_NOT_ADMITTED.
+   - Surcharge tags are HOLIDAY and RUSH.
+   - The payment-method-verified flag sits on FamilyPayerContact.
+   - Rate lines are JSON until Phase 2 designs them.
+   - One Credential row per nurse per type; history is kept in documents and alerts.
+   - Auth columns (password hash, MFA timestamp) are included now so M2 adds no tables.
+5. **Generated Prisma client in CI.** `typecheck` will need `prisma generate`, which downloads the
+   engine binary in CI too, unless it's cached or `PRISMA_SCHEMA_ENGINE_BINARY` points to a
+   vetted copy.
+
+Resolved: business time zone is `Asia/Karachi` (stored in SystemSetting); intensity
+`SCHEDULED_HOURS` / `ROUND_THE_CLOCK` confirmed; IDs are uncapped.

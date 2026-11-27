@@ -1,0 +1,8 @@
+// Typecheck config used until the Prisma client can be generated (downloads
+// are deferred). It skips only the files that import src/generated/prisma.
+// Once `prisma generate` has run, switch the "typecheck" script back to
+// tsconfig.json and delete this file. Tracked in docs/progress.md.
+{
+  "extends": "./tsconfig.json",
+  "exclude": ["src/client.ts", "src/index.ts", "prisma/seed.ts", "src/generated"]
+}

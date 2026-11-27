@@ -1,4 +1,10 @@
 // Business rules live here as pure, tested functions. UI and API code call
-// them; they never re-implement them. State machines, the policy module
-// (`policy/`), pay and approval rules arrive in later milestones.
-export * from './go-live-gate';
+// them; they never re-implement them.
+//
+// Relative imports carry explicit `.ts` extensions so this package also runs
+// directly under Node's type stripping (used by the database seed script).
+export * from './go-live-gate.ts';
+export * from './ids.ts';
+export * from './privacy/clinical-keywords.ts';
+export * from './settings.ts';
+export * from './time.ts';
