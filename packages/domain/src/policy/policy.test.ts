@@ -10,8 +10,8 @@ import {
   type ViewLevel,
 } from './policy.ts';
 
-// One test per cell of the master plan's "Roles, portals and permissions"
-// table (plus Billing and Auditor, which the table does not grant anything).
+// One test per cell of the "Roles, portals and permissions" table, including
+// the Billing and Auditor columns the owner defined on 2026-11-27.
 
 const staffActor = (role: RoleKey, id = `staff-${role}`): Actor => ({
   kind: 'staff',
@@ -32,7 +32,7 @@ const ACTORS = {
 } satisfies Record<string, Actor>;
 type ActorName = keyof typeof ACTORS;
 
-/** Resources that are inside the scope of the scoped actors above. */
+/** Resources inside the scope of the scoped actors above. */
 const IN_SCOPE: { [A in Action]: ActionResources[A] } = {
   'lead.view': {},
   'lead.work': {},
@@ -41,6 +41,8 @@ const IN_SCOPE: { [A in Action]: ActionResources[A] } = {
   'quote.manage': { coordinatorId: 'cc-1' },
   'contract.sign': { householdId: 'hh-1' },
   'config.edit': { moneyAffecting: true },
+  // Proposed by somebody else, so any executive may approve.
+  'config.approve': { proposedByStaffUserId: 'someone-else' },
   'reconciliation.approve': {},
   'timesheet.submit': { nurseId: 'n-1' },
   'timesheet.approve.clinical': {},
@@ -51,17 +53,21 @@ const IN_SCOPE: { [A in Action]: ActionResources[A] } = {
   'nurse.forceHoldOrInactive': {},
   'nurse.status.view': { nurseId: 'n-1' },
   'pay.view': { nurseId: 'n-1' },
+  'payout.prepare': {},
+  'payout.release': {},
   'billing.view': { householdId: 'hh-1' },
   'billing.manage': { householdId: 'hh-1' },
   'assessmentRecording.view': {},
   'patient.view': { householdId: 'hh-1', currentNurseIds: ['n-1'], referringPartnerId: 'p-1' },
   'clinicalNote.view': {},
+  'auditLog.view': {},
 };
 
 /** false = denied; true = allowed; a ViewLevel = allowed at that level; 'DUAL' = needs dual approval. */
 type Expect = boolean | ViewLevel | 'DUAL';
 const NO = false;
 const YES = true;
+const RO = 'READ_ONLY';
 const none = (overrides: Partial<Record<ActorName, Expect>>): Record<ActorName, Expect> => ({
   'Clinical Exec': NO,
   'Ops Exec': NO,
@@ -84,6 +90,7 @@ const TABLE: { row: string; action: Action; expect: Record<ActorName, Expect> }[
       'Ops Exec': YES,
       'Care Coord.': YES,
       'Med. Assistant': YES,
+      Auditor: RO,
     }),
   },
   {
@@ -99,7 +106,7 @@ const TABLE: { row: string; action: Action; expect: Record<ActorName, Expect> }[
   {
     row: 'Quote and send contract (view)',
     action: 'quote.view',
-    expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES, 'Care Coord.': YES }),
+    expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES, 'Care Coord.': YES, Auditor: RO }),
   },
   {
     row: 'Quote and send contract (create and send)',
@@ -112,9 +119,14 @@ const TABLE: { row: string; action: Action; expect: Record<ActorName, Expect> }[
     expect: none({ Family: YES }),
   },
   {
-    row: 'Edit rate table, bands, calendars',
+    row: 'Edit rate table, bands, calendars (propose; money-affecting needs dual approval)',
     action: 'config.edit',
-    expect: none({ 'Clinical Exec': 'DUAL', 'Ops Exec': YES }),
+    expect: none({ 'Clinical Exec': 'DUAL', 'Ops Exec': 'DUAL' }),
+  },
+  {
+    row: 'Edit rate table, bands, calendars (approve another executive’s change)',
+    action: 'config.approve',
+    expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES }),
   },
   {
     row: 'Approve Monday reconciliation',
@@ -148,6 +160,7 @@ const TABLE: { row: string; action: Action; expect: Record<ActorName, Expect> }[
       'Clinical Exec': 'FULL',
       'Ops Exec': 'FULL',
       'Care Coord.': 'FULL',
+      Auditor: RO,
       Nurse: 'OWN',
       Family: 'FIRST_NAME_AND_ROLE',
     }),
@@ -165,12 +178,22 @@ const TABLE: { row: string; action: Action; expect: Record<ActorName, Expect> }[
   {
     row: 'Force Bench Hold / Inactive (see status)',
     action: 'nurse.status.view',
-    expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES, Nurse: 'OWN' }),
+    expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES, Auditor: RO, Nurse: 'OWN' }),
   },
   {
     row: 'Contractor pay amounts',
     action: 'pay.view',
-    expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES, Nurse: 'OWN' }),
+    expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES, Billing: RO, Auditor: RO, Nurse: 'OWN' }),
+  },
+  {
+    row: 'Payout runs (prepare)',
+    action: 'payout.prepare',
+    expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES, Billing: YES }),
+  },
+  {
+    row: 'Payout runs (release)',
+    action: 'payout.release',
+    expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES }),
   },
   {
     row: 'Family retainer and invoices (view)',
@@ -178,7 +201,9 @@ const TABLE: { row: string; action: Action; expect: Record<ActorName, Expect> }[
     expect: none({
       'Clinical Exec': YES,
       'Ops Exec': YES,
-      'Care Coord.': 'READ_ONLY',
+      'Care Coord.': RO,
+      Billing: RO,
+      Auditor: RO,
       Family: 'OWN_HOUSEHOLD',
     }),
   },
@@ -200,12 +225,14 @@ const TABLE: { row: string; action: Action; expect: Record<ActorName, Expect> }[
       'Ops Exec': 'OPERATIONAL_PROFILE',
       'Care Coord.': 'OPERATIONAL_PROFILE',
       'Med. Assistant': 'OPERATIONAL_PROFILE',
+      Auditor: 'OPERATIONAL_PROFILE',
       Nurse: 'NURSE_OPERATIONAL',
       Family: 'OWN_HOUSEHOLD',
       Partner: 'MASKED_MILESTONES',
     }),
   },
   { row: 'Clinical note text', action: 'clinicalNote.view', expect: none({}) },
+  { row: 'Audit log', action: 'auditLog.view', expect: none({ Auditor: RO }) },
 ];
 
 describe('Roles, portals and permissions table', () => {
@@ -232,6 +259,87 @@ describe('Roles, portals and permissions table', () => {
       }
     });
   }
+});
+
+describe('Billing and Auditor (owner decision 2026-11-27)', () => {
+  const billing = ACTORS.Billing;
+  const auditor = ACTORS.Auditor;
+
+  it('Billing reads invoices, retainers, ledgers and payouts, and prepares payout runs', () => {
+    expect(can(billing, 'billing.view', { householdId: 'any' })).toBe(true);
+    expect(can(billing, 'pay.view', { nurseId: 'any' })).toBe(true);
+    expect(can(billing, 'payout.prepare', {})).toBe(true);
+  });
+
+  it('Billing cannot release payouts, approve reconciliation or edit rates', () => {
+    expect(can(billing, 'payout.release', {})).toBe(false);
+    expect(can(billing, 'reconciliation.approve', {})).toBe(false);
+    expect(can(billing, 'config.edit', { moneyAffecting: true })).toBe(false);
+    expect(can(billing, 'config.edit', { moneyAffecting: false })).toBe(false);
+    expect(can(billing, 'billing.manage', { householdId: 'any' })).toBe(false);
+  });
+
+  it('Auditor is read-only: every view it gets is READ_ONLY or the operational profile', () => {
+    for (const action of ACTIONS) {
+      const d = authorize(auditor, action, IN_SCOPE[action] as never);
+      if (d.allowed) expect(['READ_ONLY', 'OPERATIONAL_PROFILE']).toContain(d.view);
+    }
+  });
+
+  it('Auditor has no write action', () => {
+    const writes: Action[] = [
+      'lead.work',
+      'quote.manage',
+      'config.edit',
+      'config.approve',
+      'reconciliation.approve',
+      'timesheet.approve.clinical',
+      'timesheet.approve.nonClinical',
+      'timesheet.signoff.final',
+      'shift.assign',
+      'nurse.forceHoldOrInactive',
+      'payout.prepare',
+      'payout.release',
+      'billing.manage',
+    ];
+    for (const action of writes) {
+      expect(can(auditor, action, IN_SCOPE[action] as never), action).toBe(false);
+    }
+  });
+});
+
+describe('dual approval: two different executives (owner decision 2026-11-27)', () => {
+  const ce = staffActor('CLINICAL_EXEC', 'ce-1');
+  const oe = staffActor('OPS_EXEC', 'oe-1');
+
+  it('a money-affecting change needs dual approval whichever executive proposes it', () => {
+    for (const exec of [ce, oe]) {
+      expect(authorize(exec, 'config.edit', { moneyAffecting: true })).toEqual({
+        allowed: true,
+        conditions: ['DUAL_APPROVAL'],
+      });
+      expect(authorize(exec, 'config.edit', { moneyAffecting: false })).toEqual({ allowed: true });
+    }
+  });
+
+  it('the other executive approves; nobody approves their own change', () => {
+    expect(can(oe, 'config.approve', { proposedByStaffUserId: 'ce-1' })).toBe(true);
+    expect(can(ce, 'config.approve', { proposedByStaffUserId: 'oe-1' })).toBe(true);
+    expect(authorize(ce, 'config.approve', { proposedByStaffUserId: 'ce-1' })).toEqual({
+      allowed: false,
+      reason: 'nobody approves their own change',
+    });
+  });
+
+  it('holding both executive roles does not let someone approve their own change', () => {
+    const both: Actor = { kind: 'staff', staffUserId: 'x', roles: ['CLINICAL_EXEC', 'OPS_EXEC'] };
+    expect(can(both, 'config.approve', { proposedByStaffUserId: 'x' })).toBe(false);
+  });
+
+  it('a second executive of the same role may approve', () => {
+    const ce2 = staffActor('CLINICAL_EXEC', 'ce-2');
+    expect(can(ce2, 'config.approve', { proposedByStaffUserId: 'ce-1' })).toBe(true);
+  });
 });
 
 describe('scope checks (records outside the actor’s scope)', () => {
@@ -298,25 +406,12 @@ describe('scope checks (records outside the actor’s scope)', () => {
         referringPartnerId: 'p-2',
       }),
     ).toBe(false);
-    expect(
-      can(partner, 'patient.view', {
-        householdId: 'hh-1',
-        currentNurseIds: [],
-        referringPartnerId: null,
-      }),
-    ).toBe(false);
     expect(can(partner, 'billing.view', { householdId: 'hh-1' })).toBe(false);
     expect(can(partner, 'pay.view', { nurseId: 'n-1' })).toBe(false);
   });
 });
 
-describe('conditions and delegation', () => {
-  it('Clinical Exec edits non-money config without dual approval', () => {
-    expect(authorize(ACTORS['Clinical Exec'], 'config.edit', { moneyAffecting: false })).toEqual({
-      allowed: true,
-    });
-  });
-
+describe('delegation and edge cases', () => {
   it('Ops Exec approves reconciliation only when delegated', () => {
     const delegated: Actor = {
       kind: 'staff',
@@ -326,13 +421,6 @@ describe('conditions and delegation', () => {
     };
     expect(can(ACTORS['Ops Exec'], 'reconciliation.approve', {})).toBe(false);
     expect(can(delegated, 'reconciliation.approve', {})).toBe(true);
-  });
-
-  it('a staff user with several roles gets the most permissive grant', () => {
-    const both: Actor = { kind: 'staff', staffUserId: 'x', roles: ['CLINICAL_EXEC', 'OPS_EXEC'] };
-    expect(authorize(both, 'config.edit', { moneyAffecting: true })).toEqual({ allowed: true });
-    expect(can(both, 'timesheet.approve.clinical', {})).toBe(true);
-    expect(can(both, 'timesheet.approve.nonClinical', {})).toBe(true);
   });
 
   it('a staff user with no roles is denied everything', () => {

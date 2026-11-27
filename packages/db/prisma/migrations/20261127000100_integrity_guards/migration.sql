@@ -121,3 +121,8 @@ ALTER TABLE "Timesheet"
   CHECK ("clinicalMinutes" >= 0 AND "nonClinicalMinutes" >= 0);
 ALTER TABLE "ClockEvent"
   ADD CONSTRAINT "ClockEvent_measurements_nonneg" CHECK ("accuracyM" >= 0 AND "distanceM" >= 0);
+
+-- Dual approval: nobody approves their own config change.
+ALTER TABLE "ConfigChangeRequest"
+  ADD CONSTRAINT "ConfigChangeRequest_reviewer_differs"
+  CHECK ("reviewedById" IS NULL OR "reviewedById" <> "proposedById");

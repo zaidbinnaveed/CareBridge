@@ -113,6 +113,24 @@ export const TASK_TYPES = [
 ] as const;
 export type TaskType = (typeof TASK_TYPES)[number];
 
+/** Why a nurse is on Bench Hold (decides how the hold can be lifted). */
+export const BENCH_HOLD_SOURCES = ['CREDENTIAL_EXPIRY', 'EXECUTIVE'] as const;
+export type BenchHoldSource = (typeof BENCH_HOLD_SOURCES)[number];
+
+/** Why a timesheet is in Exception (variance can be accepted; a return must be fixed). */
+export const TIMESHEET_EXCEPTION_REASONS = ['VARIANCE', 'RETURNED'] as const;
+export type TimesheetExceptionReason = (typeof TIMESHEET_EXCEPTION_REASONS)[number];
+
+/** Config change requests (dual approval for money-affecting changes). */
+export const CONFIG_CHANGE_STATUSES = [
+  'PROPOSED',
+  'APPROVED',
+  'REJECTED',
+  'APPLIED',
+  'WITHDRAWN',
+] as const;
+export type ConfigChangeStatus = (typeof CONFIG_CHANGE_STATUSES)[number];
+
 /** Schema enum name -> domain list, used by the drift test in packages/db. */
 export const DOMAIN_ENUMS: Readonly<Record<string, readonly string[]>> = {
   RoleKey: ROLE_KEYS,
@@ -133,4 +151,7 @@ export const DOMAIN_ENUMS: Readonly<Record<string, readonly string[]>> = {
   PayoutStatus: PAYOUT_STATUSES,
   PayoutHoldReason: PAYOUT_HOLD_REASONS,
   TaskType: TASK_TYPES,
+  BenchHoldSource: BENCH_HOLD_SOURCES,
+  TimesheetExceptionReason: TIMESHEET_EXCEPTION_REASONS,
+  ConfigChangeStatus: CONFIG_CHANGE_STATUSES,
 };

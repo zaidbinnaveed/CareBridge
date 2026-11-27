@@ -305,6 +305,26 @@ enum GateItemStatus {
   GREEN
 }
 
+/// Why a nurse is on Bench Hold: decides how it can be lifted.
+enum BenchHoldSource {
+  CREDENTIAL_EXPIRY
+  EXECUTIVE
+}
+
+/// Why a timesheet is in Exception: a variance can be accepted, a return must be fixed.
+enum TimesheetExceptionReason {
+  VARIANCE
+  RETURNED
+}
+
+enum ConfigChangeStatus {
+  PROPOSED
+  APPROVED
+  REJECTED
+  APPLIED
+  WITHDRAWN
+}
+
 enum AuditActorType {
   STAFF
   PORTAL_ACCOUNT
@@ -343,6 +363,8 @@ model StaffUser {
   quoteVersionsCreated   QuoteVersion[]        @relation("QuoteVersionCreator")
   ledgerEntriesCreated   LedgerEntry[]         @relation("LedgerEntryCreator")
   channelMessages        ChannelMessage[]      @relation("ChannelMessageStaffAuthor")
+  proposedConfigChanges  ConfigChangeRequest[] @relation("ConfigChangeProposer")
+  reviewedConfigChanges  ConfigChangeRequest[] @relation("ConfigChangeReviewer")
 }
 
 model Role {
@@ -848,6 +870,15 @@ model NurseProfile {
   taxFormsComplete    Boolean       @default(false)
   taxFormsCompletedAt DateTime?     @db.Timestamptz(3)
   benchHoldReason     String?
+  benchHoldSource     BenchHoldSource?
+  benchHoldStartedAt  DateTime?     @db.Timestamptz(3)
+  /// Executive lift of an executive hold: recorded reason and the credentials that
+  /// must be re-verified first (empty = none). Pending until those are verified.
+  benchHoldLiftReason   String?
+  benchHoldLiftRequires CredentialType[]
+  /// Set when an executive reactivates an Inactive nurse; only later
+  /// verifications and signatures count towards the bench.
+  reactivatedAt       DateTime?     @db.Timestamptz(3)
   createdAt           DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt           DateTime      @updatedAt @db.Timestamptz(3)
   deletedAt           DateTime?     @db.Timestamptz(3)
@@ -1089,10 +1120,11 @@ model Timesheet {
   nonClinicalMinutes Int             @default(0)
   surchargeTags      SurchargeTag[]
   status             TimesheetStatus @default(DRAFT)
+  exceptionReason    TimesheetExceptionReason?
   /// Clocked minus scheduled minutes (BR-9).
   varianceMinutes    Int             @default(0)
   submittedAt        DateTime?       @db.Timestamptz(3)
-  /// Set on first approval; the nurse can no longer edit after this (N-5.4).
+  /// Set on first approval; cleared again if an approver returns it (N-5.4).
   lockedAt           DateTime?       @db.Timestamptz(3)
   createdAt          DateTime        @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime        @updatedAt @db.Timestamptz(3)
@@ -1115,6 +1147,8 @@ model TimesheetApproval {
   at          DateTime         @default(now()) @db.Timestamptz(3)
   /// Operational comment only.
   note        String?
+  /// Set when a return cleared this approval; cleared approvals no longer count.
+  clearedAt   DateTime?        @db.Timestamptz(3)
 
   timesheet Timesheet @relation(fields: [timesheetId], references: [id])
   by        StaffUser @relation("TimesheetApprover", fields: [byId], references: [id])
@@ -1349,6 +1383,31 @@ model GoLiveGate {
   updatedAt     DateTime          @updatedAt @db.Timestamptz(3)
 
   confirmedBy StaffUser? @relation("GateConfirmer", fields: [confirmedById], references: [id])
+}
+
+/// Proposed change to rates, bands or calendars. Money-affecting changes need
+/// a second, different executive to approve (CHECK: reviewer <> proposer).
+model ConfigChangeRequest {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  /// What is being changed, e.g. "RATE_TABLE", "COMPLEXITY_BAND", "HOLIDAY_CALENDAR".
+  targetKind     String
+  targetId       String?
+  /// The proposed new values.
+  payload        Json
+  moneyAffecting Boolean
+  status         ConfigChangeStatus @default(PROPOSED)
+  proposedById   String             @db.Uuid
+  proposedAt     DateTime           @default(now()) @db.Timestamptz(3)
+  reviewedById   String?            @db.Uuid
+  reviewedAt     DateTime?          @db.Timestamptz(3)
+  reviewNote     String?
+  createdAt      DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime           @updatedAt @db.Timestamptz(3)
+
+  proposedBy StaffUser  @relation("ConfigChangeProposer", fields: [proposedById], references: [id])
+  reviewedBy StaffUser? @relation("ConfigChangeReviewer", fields: [reviewedById], references: [id])
+
+  @@index([status])
 }
 
 /// Tunable business parameters (geofence radius, clock window, tolerances, keyword list...).

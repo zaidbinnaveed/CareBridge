@@ -16,9 +16,17 @@ export const TIMESHEET_EVENTS = [
   'VARIANCE_EXCEPTION',
   /** Staff start the approval chain. */
   'BEGIN_REVIEW',
-  /** Care Coordinator accepts an Exception as is and sends it on for approval. */
+  /**
+   * Care Coordinator accepts a VARIANCE exception as is and sends it on for
+   * approval (guarded: a returned timesheet cannot be accepted, see
+   * rules/timesheets.ts `acceptVarianceException`).
+   */
   'ACCEPT_EXCEPTION',
-  /** An approver returns or rejects it; it goes back to Exception. */
+  /**
+   * An approver returns or rejects it: it goes back to Exception, all earlier
+   * approvals are cleared and it is unlocked for the nurse to edit; the chain
+   * restarts on the next SUBMIT.
+   */
   'RETURN',
   /** All approval steps done and documentation already complete. */
   'APPROVALS_COMPLETE',

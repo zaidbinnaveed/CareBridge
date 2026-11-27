@@ -1,13 +1,17 @@
 /**
- * Permission policy (master plan, "Roles, portals and permissions").
+ * Permission policy (master plan, "Roles, portals and permissions", extended
+ * with the owner's decisions for Billing and Auditor, 2026-11-27).
  *
  * Every request is checked twice: by ROLE (what kind of action) and by SCOPE
  * (which records). External users are always scoped to their own records.
  * API handlers call `can` / `authorize`; nothing else decides permissions.
  *
- * Deny by default: an action or role not granted below is refused. BILLING and
- * AUDITOR have no column in the plan's table, so they get nothing until the
- * business defines their access (open question in docs/progress.md).
+ * Deny by default: an action or role not granted below is refused.
+ *   BILLING: reads invoices, retainers, ledgers and payouts; prepares payout
+ *            runs but cannot release them, approve reconciliation or edit rates.
+ *   AUDITOR: read-only on all operational data plus the audit log; no writes.
+ * Dual approval: a money-affecting config change needs two DIFFERENT
+ * executives, one proposing and the other approving.
  */
 import type { RoleKey } from '../enums.ts';
 
@@ -44,8 +48,10 @@ export interface ActionResources {
   'quote.view': { readonly coordinatorId: string | null };
   'quote.manage': { readonly coordinatorId: string | null };
   'contract.sign': { readonly householdId: string };
-  /** Row "Edit rate table, bands, calendars". */
+  /** Row "Edit rate table, bands, calendars": propose a change... */
   'config.edit': { readonly moneyAffecting: boolean };
+  /** ...and approve someone else's money-affecting change (dual approval). */
+  'config.approve': { readonly proposedByStaffUserId: string };
   /** Row "Approve Monday reconciliation". */
   'reconciliation.approve': Record<string, never>;
   /** Rows "Approve clinical / non-clinical timesheet hours". */
@@ -60,12 +66,15 @@ export interface ActionResources {
     readonly assignedNurseIds: readonly string[];
   };
   'shift.assign': { readonly coordinatorId: string | null };
-  /** Row "Force Bench Hold / Inactive". */
+  /** Row "Force Bench Hold / Inactive" (also lifting a hold and reactivating). */
   'nurse.forceHoldOrInactive': Record<string, never>;
   'nurse.status.view': { readonly nurseId: string };
   /** Row "Contractor pay amounts". */
   'pay.view': { readonly nurseId: string };
-  /** Row "Family retainer and invoices". */
+  /** Payout runs: Billing prepares, executives release. */
+  'payout.prepare': Record<string, never>;
+  'payout.release': Record<string, never>;
+  /** Row "Family retainer and invoices" (includes the retainer ledger). */
   'billing.view': { readonly householdId: string };
   'billing.manage': { readonly householdId: string };
   /** Row "Assessment recordings". */
@@ -79,6 +88,8 @@ export interface ActionResources {
   };
   /** Row "Clinical note text": never, for anyone. */
   'clinicalNote.view': Record<string, never>;
+  /** The audit log itself. */
+  'auditLog.view': Record<string, never>;
 }
 
 export type Action = keyof ActionResources;
@@ -90,6 +101,7 @@ export const ACTIONS = [
   'quote.manage',
   'contract.sign',
   'config.edit',
+  'config.approve',
   'reconciliation.approve',
   'timesheet.submit',
   'timesheet.approve.clinical',
@@ -100,11 +112,14 @@ export const ACTIONS = [
   'nurse.forceHoldOrInactive',
   'nurse.status.view',
   'pay.view',
+  'payout.prepare',
+  'payout.release',
   'billing.view',
   'billing.manage',
   'assessmentRecording.view',
   'patient.view',
   'clinicalNote.view',
+  'auditLog.view',
 ] as const satisfies readonly Action[];
 
 /** How much of a record the actor may see, where the table distinguishes levels. */
@@ -176,6 +191,15 @@ const ifAssignedCoordinator =
   (actor: StaffActor, r: { coordinatorId: string | null }): Decision =>
     r.coordinatorId === actor.staffUserId ? allow(view) : deny('not the assigned care coordinator');
 
+/** Executives may propose config changes; money-affecting ones need a second executive. */
+const proposeConfig = (_actor: StaffActor, r: { moneyAffecting: boolean }): Decision =>
+  allow(undefined, r.moneyAffecting ? ['DUAL_APPROVAL'] : []);
+/** The approving executive must differ from the proposer. */
+const approveConfig = (actor: StaffActor, r: { proposedByStaffUserId: string }): Decision =>
+  actor.staffUserId === r.proposedByStaffUserId
+    ? deny('nobody approves their own change')
+    : allow();
+
 // ---------------------------------------------------------------------------
 // The permission table, one entry per action
 // ---------------------------------------------------------------------------
@@ -183,35 +207,37 @@ const ifAssignedCoordinator =
 type Rules = { [A in Action]: (actor: Actor, resource: ActionResources[A]) => Decision };
 
 const RULES: Rules = {
-  // Create / work Leads and intake: CE View | OE View | CC Yes | MA Yes | Partner submit referral
+  // Create / work Leads and intake: CE View | OE View | CC Yes | MA Yes | Auditor View |
+  // Partner submit referral
   'lead.view': (a, r) =>
     staff(a, r, {
       CLINICAL_EXEC: always(),
       OPS_EXEC: always(),
       CARE_COORDINATOR: always(),
       MEDICAL_ASSISTANT: always(),
+      AUDITOR: always('READ_ONLY'),
     }),
   'lead.work': (a, r) => staff(a, r, { CARE_COORDINATOR: always(), MEDICAL_ASSISTANT: always() }),
   'referral.submit': (a, r) =>
     a.kind === 'partner' ? (a.partnerId === r.partnerId ? allow() : DENY_SCOPE) : DENY_ROLE,
 
-  // Quote and send contract: CE View | OE View | CC Yes (assigned) | Family Sign
+  // Quote and send contract: CE View | OE View | CC Yes (assigned) | Auditor View | Family Sign
   'quote.view': (a, r) =>
     staff(a, r, {
       CLINICAL_EXEC: always(),
       OPS_EXEC: always(),
       CARE_COORDINATOR: ifAssignedCoordinator(),
+      AUDITOR: always('READ_ONLY'),
     }),
   'quote.manage': (a, r) => staff(a, r, { CARE_COORDINATOR: ifAssignedCoordinator() }),
   'contract.sign': (a, r) =>
     a.kind === 'family' ? (a.householdId === r.householdId ? allow() : DENY_SCOPE) : DENY_ROLE,
 
-  // Edit rate table, bands, calendars: CE Yes (dual approval if money-affecting) | OE Yes
-  'config.edit': (a, r) =>
-    staff(a, r, {
-      CLINICAL_EXEC: (_actor, res) => allow(undefined, res.moneyAffecting ? ['DUAL_APPROVAL'] : []),
-      OPS_EXEC: always(),
-    }),
+  // Edit rate table, bands, calendars: CE Yes | OE Yes; money-affecting changes need a
+  // second, different executive to approve (dual approval).
+  'config.edit': (a, r) => staff(a, r, { CLINICAL_EXEC: proposeConfig, OPS_EXEC: proposeConfig }),
+  'config.approve': (a, r) =>
+    staff(a, r, { CLINICAL_EXEC: approveConfig, OPS_EXEC: approveConfig }),
 
   // Approve Monday reconciliation: CE Yes | OE backup only when delegated
   'reconciliation.approve': (a, r) =>
@@ -231,11 +257,12 @@ const RULES: Rules = {
   'timesheet.approve.nonClinical': (a, r) => staff(a, r, { OPS_EXEC: always() }),
   'timesheet.signoff.final': (a, r) => staff(a, r, { CARE_COORDINATOR: always() }),
 
-  // Assign nurses to shifts: CE View | OE View | CC Yes (assigned episodes) | Nurse view own |
-  // Family view first name + role
+  // Assign nurses to shifts: CE View | OE View | CC Yes (assigned episodes) | Auditor View |
+  // Nurse view own | Family view first name + role
   'shift.view': (a, r) => {
-    if (a.kind === 'nurse')
+    if (a.kind === 'nurse') {
       return r.assignedNurseIds.includes(a.nurseId) ? allow('OWN') : DENY_SCOPE;
+    }
     if (a.kind === 'family') {
       return a.householdId === r.householdId ? allow('FIRST_NAME_AND_ROLE') : DENY_SCOPE;
     }
@@ -243,32 +270,50 @@ const RULES: Rules = {
       CLINICAL_EXEC: always('FULL'),
       OPS_EXEC: always('FULL'),
       CARE_COORDINATOR: ifAssignedCoordinator('FULL'),
+      AUDITOR: always('READ_ONLY'),
     });
   },
   'shift.assign': (a, r) => staff(a, r, { CARE_COORDINATOR: ifAssignedCoordinator() }),
 
-  // Force Bench Hold / Inactive: CE Yes | OE Yes | Nurse see own status
+  // Force Bench Hold / Inactive: CE Yes | OE Yes | Auditor view status | Nurse see own status
   'nurse.forceHoldOrInactive': (a, r) =>
     staff(a, r, { CLINICAL_EXEC: always(), OPS_EXEC: always() }),
   'nurse.status.view': (a, r) => {
     if (a.kind === 'nurse') return a.nurseId === r.nurseId ? allow('OWN') : DENY_SCOPE;
-    return staff(a, r, { CLINICAL_EXEC: always(), OPS_EXEC: always() });
+    return staff(a, r, {
+      CLINICAL_EXEC: always(),
+      OPS_EXEC: always(),
+      AUDITOR: always('READ_ONLY'),
+    });
   },
 
-  // Contractor pay amounts: CE Yes | OE Yes | Nurse own only
+  // Contractor pay amounts: CE Yes | OE Yes | Billing read | Auditor read | Nurse own only
   'pay.view': (a, r) => {
     if (a.kind === 'nurse') return a.nurseId === r.nurseId ? allow('OWN') : DENY_SCOPE;
-    return staff(a, r, { CLINICAL_EXEC: always(), OPS_EXEC: always() });
+    return staff(a, r, {
+      CLINICAL_EXEC: always(),
+      OPS_EXEC: always(),
+      BILLING: always('READ_ONLY'),
+      AUDITOR: always('READ_ONLY'),
+    });
   },
+  // Payout runs: Billing prepares (cannot release); executives prepare and release.
+  'payout.prepare': (a, r) =>
+    staff(a, r, { BILLING: always(), CLINICAL_EXEC: always(), OPS_EXEC: always() }),
+  'payout.release': (a, r) => staff(a, r, { CLINICAL_EXEC: always(), OPS_EXEC: always() }),
 
-  // Family retainer and invoices: CE Yes | OE Yes | CC read only | Family own household
+  // Family retainer and invoices: CE Yes | OE Yes | CC read only | Billing read | Auditor read |
+  // Family own household
   'billing.view': (a, r) => {
-    if (a.kind === 'family')
+    if (a.kind === 'family') {
       return a.householdId === r.householdId ? allow('OWN_HOUSEHOLD') : DENY_SCOPE;
+    }
     return staff(a, r, {
       CLINICAL_EXEC: always(),
       OPS_EXEC: always(),
       CARE_COORDINATOR: always('READ_ONLY'),
+      BILLING: always('READ_ONLY'),
+      AUDITOR: always('READ_ONLY'),
     });
   },
   'billing.manage': (a, r) => staff(a, r, { CLINICAL_EXEC: always(), OPS_EXEC: always() }),
@@ -295,12 +340,16 @@ const RULES: Rules = {
           OPS_EXEC: always('OPERATIONAL_PROFILE'),
           CARE_COORDINATOR: always('OPERATIONAL_PROFILE'),
           MEDICAL_ASSISTANT: always('OPERATIONAL_PROFILE'),
+          AUDITOR: always('OPERATIONAL_PROFILE'),
         });
     }
   },
 
   // Clinical note text: never (it stays in the clinical record system).
   'clinicalNote.view': () => deny('clinical note text never leaves the clinical record system'),
+
+  // Audit log: Auditor.
+  'auditLog.view': (a, r) => staff(a, r, { AUDITOR: always('READ_ONLY') }),
 };
 
 // ---------------------------------------------------------------------------

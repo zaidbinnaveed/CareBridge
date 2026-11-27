@@ -489,6 +489,9 @@ async function main() {
             ],
             hourlyRateCents: n.tier === 'RN' ? 5500 : n.tier === 'LPN' ? 4000 : 2600,
             taxFormsComplete: n.taxFormsComplete ?? false,
+            // Harry's hold came from his CPR expiring (BR-3), three days ago.
+            benchHoldSource: n.stage === 'BENCH_HOLD' ? 'CREDENTIAL_EXPIRY' : null,
+            benchHoldStartedAt: n.stage === 'BENCH_HOLD' ? days(-3) : null,
             taxFormsCompletedAt: n.taxFormsComplete ? days(-20) : null,
             benchHoldReason:
               n.stage === 'BENCH_HOLD'

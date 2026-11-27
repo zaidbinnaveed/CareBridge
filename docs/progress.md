@@ -210,19 +210,18 @@ unchanged and green.
 5. **Generated Prisma client in CI.** `typecheck` will need `prisma generate`, which downloads the
    engine binary in CI too, unless it's cached or `PRISMA_SCHEMA_ENGINE_BINARY` points to a
    vetted copy.
-6. **Permission-table interpretations (please confirm):**
-   - Billing and Auditor have no column in the table, so they currently get no permissions.
-   - "Dual approval if money-affecting" is applied to the Clinical Exec only, as written. Should the
-     Ops Exec's "Yes" also need dual approval?
+6. **Permission-table interpretations still open (please confirm):**
    - Care Coordinator final sign-off is allowed on any timesheet. Should it be limited to assigned
      episodes?
    - The Care Coordinator cannot view nurse stage/status (row "Force Bench Hold / Inactive");
      bench eligibility is enforced by the domain when assigning.
-7. **Rule interpretations (please confirm):**
+   - Billing payout runs: Billing prepares; Clinical Exec and Ops Exec both prepare and release.
+     Which executive(s) should release?
+   - Auditor reads everything operational EXCEPT assessment recordings (CE/OE only in the table).
+     Should the Auditor see those too?
+   - Only the Auditor can read the audit log. Should executives read it too?
+7. **Rule interpretations still open (please confirm):**
    - Applied → Credentialing needs documents for all four credentials.
-   - Leaving ANY Bench Hold (including an executive hold) needs full re-credentialing plus both
-     agreements signed.
-   - Inactive is terminal: no reactivation path.
    - BR-3 auto-hold applies to Bench Approved nurses only. The credential-impact Task is created
      only when a nurse is moved to hold.
    - A credential is Expiring within 60 days and Expired on its expiry date. If the nightly job
@@ -231,14 +230,38 @@ unchanged and green.
      until the shift ends.
    - The handover checklist item is required only on replacement-required shifts.
    - Variance must be strictly greater than 15 min to become an Exception.
-   - A Rejected approval is treated like Returned (back to Exception), and resubmission restarts
-     the approval chain. A timesheet returned after its first approval stays locked, so the nurse
-     cannot edit it. Is that intended?
+   - A Rejected approval is handled exactly like a Returned one.
    - Payouts: Failed → Ready retry is allowed, and Ready → Held when a new hold reason appears.
    - Episodes close only from Active or Paused; is there a pre-contract cancellation path? Gates
      for the other forward moves are left to Phase 2.
    - Fatigue: a shift counts on the date it starts, and a "16 h day" is a shift of 16 h or more.
    - Background-check outcomes are CLEAR / CONSIDER / CANCELLED (vendor-dependent).
+   - An executive hold can be forced on a nurse mid-onboarding; lifting it still requires BR-2 (both
+     agreements and four credentials), so it cannot shortcut onboarding.
+
+## Owner decisions (2026-11-27), implemented in commit "Domain: open-question decisions"
+
+1. **Country (Pakistan vs US):** still open; nothing changed.
+2. **Billing:** reads invoices, retainers, ledgers and payouts. It can prepare payout runs, but not
+   release them, approve reconciliation or edit rates. **Auditor:** read-only on all operational
+   data plus the audit log; no writes. Both are columns in the policy and its tests.
+3. **Dual approval:** a money-affecting rate/band/calendar change needs two DIFFERENT executives,
+   one proposing and the other approving.
+   - Applies whichever executive proposes.
+   - Enforced by the policy (`config.approve` refuses the proposer) and by a database CHECK on
+     the new `ConfigChangeRequest` table.
+4. **Returned timesheets:** when any approver returns (or rejects) a timesheet, all earlier
+   approvals are cleared (`TimesheetApproval.clearedAt`), the timesheet is unlocked, and the
+   nurse can edit it. Resubmission restarts the chain.
+   - `Timesheet.exceptionReason` distinguishes VARIANCE from RETURNED.
+   - The Care Coordinator can accept only a variance exception.
+5. **Bench Hold:** `NurseProfile.benchHoldSource` records where a hold came from.
+   - A credential-expiry hold needs full re-credentialing (BR-5).
+   - An executive hold is lifted by an executive with a recorded reason. The executive chooses
+     which credentials (if any) must be re-verified first; the lift stays pending until they are.
+6. **Inactive:** an executive can reactivate (Inactive → Credentialing, `reactivatedAt`). Only
+   credential verifications and agreement signatures after reactivation count, so all four are
+   re-verified and both agreements re-signed.
 
 Resolved: business time zone is `Asia/Karachi` (stored in SystemSetting); intensity
 `SCHEDULED_HOURS` / `ROUND_THE_CLOCK` confirmed; IDs are uncapped.

@@ -1,8 +1,18 @@
 /**
  * Timesheets: N-5.1, N-5.4, BR-9 (variance -> Exception), BR-10 (three-step
  * approval chain), BR-11 (documentation hold).
+ *
+ * Owner decision 2026-11-27: if any approver returns (or rejects) a
+ * timesheet, all earlier approvals are cleared, the timesheet is unlocked so
+ * the nurse can edit it, and the chain restarts on resubmission.
  */
-import type { ApprovalDecision, ApprovalStep, NurseRoleTier, TimesheetStatus } from '../enums.ts';
+import type {
+  ApprovalDecision,
+  ApprovalStep,
+  NurseRoleTier,
+  TimesheetExceptionReason,
+  TimesheetStatus,
+} from '../enums.ts';
 import { can, type Action, type Actor } from '../policy/policy.ts';
 import type { TransitionResult } from '../state-machines/machine.ts';
 import { timesheetMachine, type TimesheetEvent } from '../state-machines/timesheet.ts';
@@ -47,30 +57,68 @@ export function exceedsVarianceTolerance(varianceMinutes: number, toleranceMin =
 }
 
 // ---------------------------------------------------------------------------
-// N-5.4 edit rules and submission
+// N-5.4 edit rules, submission and Exceptions
 // ---------------------------------------------------------------------------
 
 export interface TimesheetFacts {
   readonly status: TimesheetStatus;
-  /** Set on first approval; the nurse can no longer edit after this. */
+  /** Set on first approval; cleared again when the timesheet is returned. */
   readonly lockedAt: Date | null;
+  /** Why it is in Exception, when it is. */
+  readonly exceptionReason?: TimesheetExceptionReason | null;
 }
 
-/** N-5.4: editable only while Draft or returned as Exception, and never after the first approval. */
+/**
+ * N-5.4: editable only while Draft or in Exception (variance, or returned by
+ * an approver), and never while locked by an approval.
+ */
 export function canNurseEditTimesheet(ts: TimesheetFacts): boolean {
   return (ts.status === 'DRAFT' || ts.status === 'EXCEPTION') && ts.lockedAt === null;
 }
+
+export type SubmitResult =
+  | {
+      readonly ok: true;
+      readonly from: TimesheetStatus;
+      readonly to: TimesheetStatus;
+      readonly exceptionReason: TimesheetExceptionReason | null;
+    }
+  | { readonly ok: false; readonly from: TimesheetStatus; readonly reason: string };
 
 /** N-5.1 + BR-9: submit, then route to Exception if the variance is beyond tolerance. */
 export function submitTimesheet(
   ts: TimesheetFacts,
   variance: { readonly varianceMinutes: number; readonly toleranceMin?: number },
-): TransitionResult<TimesheetStatus> {
+): SubmitResult {
+  if (ts.lockedAt !== null) {
+    return { ok: false, from: ts.status, reason: 'timesheet is locked by an approval' };
+  }
   const submitted = timesheetMachine.next(ts.status, 'SUBMIT');
   if (!submitted.ok) return submitted;
-  if (!exceedsVarianceTolerance(variance.varianceMinutes, variance.toleranceMin)) return submitted;
+  if (!exceedsVarianceTolerance(variance.varianceMinutes, variance.toleranceMin)) {
+    return { ok: true, from: ts.status, to: submitted.to, exceptionReason: null };
+  }
   const exception = timesheetMachine.next(submitted.to, 'VARIANCE_EXCEPTION');
-  return exception.ok ? { ok: true, from: ts.status, to: exception.to } : exception;
+  return exception.ok
+    ? { ok: true, from: ts.status, to: exception.to, exceptionReason: 'VARIANCE' }
+    : exception;
+}
+
+/**
+ * BR-9: the Care Coordinator may accept a VARIANCE exception as is and send
+ * it on for approval. A RETURNED timesheet must be fixed and resubmitted by
+ * the nurse instead.
+ */
+export function acceptVarianceException(ts: TimesheetFacts): TransitionResult<TimesheetStatus> {
+  if (ts.status === 'EXCEPTION' && ts.exceptionReason !== 'VARIANCE') {
+    return {
+      ok: false,
+      from: ts.status,
+      reason:
+        'only a variance exception can be accepted; a returned timesheet goes back to the nurse',
+    };
+  }
+  return timesheetMachine.next(ts.status, 'ACCEPT_EXCEPTION');
 }
 
 // ---------------------------------------------------------------------------
@@ -81,6 +129,8 @@ export interface ApprovalRecord {
   readonly step: ApprovalStep;
   readonly decision: ApprovalDecision;
   readonly at: Date;
+  /** Set when a later return cleared this record; cleared records no longer count. */
+  readonly clearedAt?: Date | null;
 }
 
 export interface TimesheetMinutes {
@@ -110,15 +160,13 @@ export interface ApprovalProgress {
   readonly complete: boolean;
 }
 
-/** Only decisions after the latest return/rejection count (a resubmission restarts the chain). */
+/** Only approvals that have not been cleared by a return count. */
 export function approvalProgress(
   minutes: TimesheetMinutes,
   approvals: readonly ApprovalRecord[],
 ): ApprovalProgress {
   const required = requiredApprovalSteps(minutes);
-  const sorted = [...approvals].sort((a, b) => a.at.getTime() - b.at.getTime());
-  const lastReset = sorted.findLastIndex((a) => a.decision !== 'APPROVED');
-  const current = sorted.slice(lastReset + 1);
+  const current = approvals.filter((a) => !a.clearedAt && a.decision === 'APPROVED');
   const approved = required.filter((s) => current.some((a) => a.step === s));
   const pending = required.filter((s) => !approved.includes(s));
   const pendingExec = pending.filter((s) => EXEC_STEPS.includes(s));
@@ -144,11 +192,16 @@ export type ApprovalOutcome =
       readonly status: TimesheetStatus;
       /** True on the first approval: set Timesheet.lockedAt now (N-5.4). */
       readonly lock: boolean;
+      /** True on a return: clear lockedAt so the nurse can edit again. */
+      readonly unlock: boolean;
+      /** True on a return: mark every earlier approval (and this decision) as cleared. */
+      readonly clearApprovals: boolean;
+      readonly exceptionReason: TimesheetExceptionReason | null;
       readonly approvalsComplete: boolean;
     }
   | { readonly ok: false; readonly reason: string };
 
-/** BR-10 + BR-11: records one approver's decision and returns the resulting status. */
+/** BR-10 + BR-11: records one approver's decision and returns the resulting state changes. */
 export function recordApproval(
   ts: ApprovalState,
   input: {
@@ -187,7 +240,15 @@ export function recordApproval(
 
   if (input.decision !== 'APPROVED') {
     fire('RETURN');
-    return { ok: true, status, lock: false, approvalsComplete: false };
+    return {
+      ok: true,
+      status,
+      lock: false,
+      unlock: true,
+      clearApprovals: true,
+      exceptionReason: 'RETURNED',
+      approvalsComplete: false,
+    };
   }
 
   const after = approvalProgress(ts, [...ts.approvals, input]);
@@ -196,7 +257,15 @@ export function recordApproval(
       ts.documentationComplete ? 'APPROVALS_COMPLETE' : 'APPROVALS_COMPLETE_AWAITING_DOCUMENTATION',
     );
   }
-  return { ok: true, status, lock: ts.lockedAt === null, approvalsComplete: after.complete };
+  return {
+    ok: true,
+    status,
+    lock: ts.lockedAt === null,
+    unlock: false,
+    clearApprovals: false,
+    exceptionReason: null,
+    approvalsComplete: after.complete,
+  };
 }
 
 /** BR-11: the clinical record system reported documentation complete for the shift. */

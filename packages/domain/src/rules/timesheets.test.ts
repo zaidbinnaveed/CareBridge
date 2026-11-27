@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Actor } from '../policy/policy.ts';
 import {
+  acceptVarianceException,
   approvalProgress,
   canNurseEditTimesheet,
   clockVarianceMinutes,
@@ -151,7 +152,15 @@ describe('BR-10 three-step approval chain', () => {
       decision: 'APPROVED',
       at: t('2027-03-11T09:00:00Z'),
     });
-    expect(first).toEqual({ ok: true, status: 'IN_REVIEW', lock: true, approvalsComplete: false });
+    expect(first).toEqual({
+      ok: true,
+      status: 'IN_REVIEW',
+      lock: true,
+      unlock: false,
+      clearApprovals: false,
+      exceptionReason: null,
+      approvalsComplete: false,
+    });
 
     const afterOe: ApprovalState = {
       ...mixed,
@@ -176,7 +185,7 @@ describe('BR-10 three-step approval chain', () => {
       decision: 'APPROVED',
       at: t('2027-03-11T10:00:00Z'),
     });
-    expect(second).toEqual({
+    expect(second).toMatchObject({
       ok: true,
       status: 'IN_REVIEW',
       lock: false,
@@ -196,7 +205,7 @@ describe('BR-10 three-step approval chain', () => {
       decision: 'APPROVED',
       at: t('2027-03-11T11:00:00Z'),
     });
-    expect(third).toEqual({
+    expect(third).toMatchObject({
       ok: true,
       status: 'HELD_FOR_DOCUMENTATION',
       lock: false,
@@ -273,26 +282,100 @@ describe('BR-10 three-step approval chain', () => {
     });
   });
 
-  it('a return sends it to Exception and a resubmission restarts the chain', () => {
-    const returned = recordApproval(
-      { ...mixed, status: 'IN_REVIEW' },
-      { actor: CE, step: 'CLINICAL_EXEC', decision: 'RETURNED', at: t('2027-03-11T09:00:00Z') },
-    );
+  it('owner decision: a return clears all earlier approvals, unlocks for the nurse, and the chain restarts', () => {
+    const approvedByOe: ApprovalRecord = {
+      step: 'OPS_EXEC',
+      decision: 'APPROVED',
+      at: t('2027-03-11T08:00:00Z'),
+    };
+    const inReview: ApprovalState = {
+      ...mixed,
+      status: 'IN_REVIEW',
+      lockedAt: t('2027-03-11T08:00:00Z'),
+      approvals: [approvedByOe],
+    };
+    expect(canNurseEditTimesheet(inReview)).toBe(false);
+
+    const returned = recordApproval(inReview, {
+      actor: CE,
+      step: 'CLINICAL_EXEC',
+      decision: 'RETURNED',
+      at: t('2027-03-11T09:00:00Z'),
+    });
     expect(returned).toEqual({
       ok: true,
       status: 'EXCEPTION',
       lock: false,
+      unlock: true,
+      clearApprovals: true,
+      exceptionReason: 'RETURNED',
       approvalsComplete: false,
     });
 
-    const history: ApprovalRecord[] = [
-      { step: 'OPS_EXEC', decision: 'APPROVED', at: t('2027-03-11T08:00:00Z') },
-      { step: 'CLINICAL_EXEC', decision: 'RETURNED', at: t('2027-03-11T09:00:00Z') },
+    // Apply the outcome the way the service does: clear approvals, unlock.
+    const cleared: ApprovalRecord[] = [
+      { ...approvedByOe, clearedAt: t('2027-03-11T09:00:00Z') },
+      {
+        step: 'CLINICAL_EXEC',
+        decision: 'RETURNED',
+        at: t('2027-03-11T09:00:00Z'),
+        clearedAt: t('2027-03-11T09:00:00Z'),
+      },
     ];
-    expect(approvalProgress(mixed, history)).toMatchObject({
+    const afterReturn = {
+      status: 'EXCEPTION' as const,
+      lockedAt: null,
+      exceptionReason: 'RETURNED' as const,
+    };
+    expect(canNurseEditTimesheet(afterReturn)).toBe(true);
+
+    // A returned timesheet cannot be waved through by the Care Coordinator...
+    expect(acceptVarianceException(afterReturn)).toMatchObject({ ok: false });
+    // ...the nurse fixes and resubmits, and the chain starts again from nothing.
+    expect(submitTimesheet(afterReturn, { varianceMinutes: 0 })).toEqual({
+      ok: true,
+      from: 'EXCEPTION',
+      to: 'SUBMITTED',
+      exceptionReason: null,
+    });
+    expect(approvalProgress(mixed, cleared)).toMatchObject({
       approved: [],
       available: ['CLINICAL_EXEC', 'OPS_EXEC'],
+      complete: false,
     });
+  });
+
+  it('a rejection is handled like a return', () => {
+    const rejected = recordApproval(
+      { ...mixed, status: 'IN_REVIEW' },
+      { actor: CC, step: 'CLINICAL_EXEC', decision: 'REJECTED', at: t('2027-03-11T09:00:00Z') },
+    );
+    expect(rejected).toMatchObject({ ok: false }); // CC cannot act on the Clinical Exec step
+    const byCe = recordApproval(
+      { ...mixed, status: 'IN_REVIEW' },
+      { actor: CE, step: 'CLINICAL_EXEC', decision: 'REJECTED', at: t('2027-03-11T09:00:00Z') },
+    );
+    expect(byCe).toMatchObject({
+      ok: true,
+      status: 'EXCEPTION',
+      clearApprovals: true,
+      unlock: true,
+    });
+  });
+
+  it('BR-9 the Care Coordinator may accept a variance exception', () => {
+    expect(
+      acceptVarianceException({ status: 'EXCEPTION', lockedAt: null, exceptionReason: 'VARIANCE' }),
+    ).toMatchObject({ ok: true, to: 'IN_REVIEW' });
+  });
+
+  it('a locked timesheet cannot be resubmitted', () => {
+    expect(
+      submitTimesheet(
+        { status: 'EXCEPTION', lockedAt: t('2027-03-11T08:00:00Z') },
+        { varianceMinutes: 0 },
+      ),
+    ).toMatchObject({ ok: false });
   });
 
   it('approvals are refused outside Submitted / In review', () => {
