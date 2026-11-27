@@ -1,0 +1,10 @@
+pnpm-lock.yaml
+node_modules
+.next
+.turbo
+coverage
+test-results
+playwright-report
+next-env.d.ts
+# Source document: keep the architect's formatting untouched
+docs/master-plan.md
