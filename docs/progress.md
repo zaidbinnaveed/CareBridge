@@ -71,7 +71,7 @@ tests) all pass. `next build` with `ALLOW_REAL_PHI=false` succeeds.
   the gate board is backed by the database, move the check to a guard that runs before Next
   starts listening, and add a test proving no request is served when the gate refuses.
 
-## M1 – Full schema and seed (part 1 committed, unverified, 2026-11-27)
+## M1 – Full schema and seed (database parts unverified, 2026-11-27)
 
 Downloads (Docker, the Prisma engine) are deferred until the end by the owner's decision, and
 no Prisma CLI command has been run. Everything below is written and unit-tested but has **not**
@@ -125,6 +125,71 @@ touched a database.
      constraints, and the one-current-assignment index.
    - Settings read-back after seeding.
 
+### Built without a database (Step 2, pure TypeScript, unit-tested)
+
+Each part was committed separately after lint, typecheck and unit tests passed. The tests are
+named with the plan's requirement and rule IDs.
+
+- **(a) Policy**, `packages/domain/src/policy`, commit 2a.
+  - `can()` / `authorize(actor, action, resource)` check role and scope, and deny by default.
+  - One test per cell of the "Roles, portals and permissions" table, for all seven columns plus
+    Billing and Auditor.
+  - Scope tests: assigned coordinator; own nurse, household and partner.
+  - Ops Exec reconciliation delegation and Clinical Exec dual approval.
+  - Multi-role staff and a staff user with no roles.
+  - The domain enum lists have a drift test against `schema.prisma`.
+- **(b) Business rules BR-1 to BR-15**, `packages/domain/src/rules`, commit 2b.
+  - BR-1, BR-2, BR-5: nurse stage gates (nurse stage machine).
+  - BR-3, BR-14: credential ageing and the 60/30/14-day alerts, computed in the business time
+    zone. This includes a day-by-day time-travel test.
+  - BR-4: Bench Hold impact.
+  - BR-6: shift length.
+  - BR-7, BR-8: haversine geofence (150 m default), clock-in window, and clock-out checklist and
+    handover.
+  - BR-9, BR-10, BR-11: variance goes to Exception, the three-step approval chain (which uses the
+    policy module), and the documentation hold.
+  - BR-12: payout hold reasons with plain-language messages.
+  - BR-13: fatigue warnings.
+  - BR-15: channel access.
+  - Mutation checks confirmed the tests catch a broken tolerance and a weakened re-credentialing
+    rule.
+- **(c) State machines**, `packages/domain/src/state-machines`, commit 2c.
+  - Explicit transition tables for episode, timesheet, payout and nurse.
+  - Tests pin the exact transition list, and every unlisted (state, event) pair is refused.
+  - Gates: episode Contracted → Active (signed agreement, verified payment method, funded
+    retainer from the ledger balance); payout Ready blocked while any hold reason remains.
+- **(d) Nurse read models**, `packages/domain/src/read-models/nurse.ts`, commit 2d.
+  - Whitelisted serializers for profile, credentials, shift summary and detail, timesheets,
+    payouts and channel messages.
+  - The test pads every input with clinical and sensitive fields and fails if any of their values
+    or any clinical key name reaches the output. It also pins the exact key paths of each DTO.
+  - A mutation check (serializer spreading the input row) is caught by all three guards.
+- **(e) Integrations**, `packages/integrations`, commit 2e.
+  - Interfaces and in-memory fakes for e-signature, the clinical record system, the payout rail,
+    SMS/email, file storage and background checks. No SDKs and no new dependencies.
+  - The clinical record system returns only booleans and timestamps (`toFlag` strips vendor
+    data).
+  - Messaging goes through `ConsentGuardedMessenger`.
+  - Signed URLs are capped at 15 minutes, and payout submissions are idempotent.
+  - Fakes take an injectable clock and use deterministic IDs.
+- **Tooling fix:** Turbo's `test` task now depends on its workspace dependencies' tests. Before
+  this, a change in `packages/domain` could replay cached db and integrations test results
+  locally; CI was unaffected. An uncached run (`turbo run test typecheck --force`) passed
+  before the fix.
+
+Unit tests: 465 domain, 105 db, 16 integrations, 586 in total. Lint, typecheck and Playwright are
+unchanged and green.
+
+### Still needs downloads
+
+- **Docker:** the Postgres, MinIO and Mailpit images. Verifying the MinIO tag also needs Docker.
+- **Prisma Schema Engine binary:** for `prisma format`, `validate`, `generate` and `migrate`.
+- Then do items 1 to 5 above.
+- Database-backed checks still to add:
+  - The nurse DTOs mapped from real Prisma rows.
+  - The ID allocator's concurrency.
+  - The integrity-guard triggers.
+
 ## Open questions
 
 1. **Country.** Does CareBridge operate in Pakistan or the US? This affects currency (PKR vs
@@ -145,6 +210,35 @@ touched a database.
 5. **Generated Prisma client in CI.** `typecheck` will need `prisma generate`, which downloads the
    engine binary in CI too, unless it's cached or `PRISMA_SCHEMA_ENGINE_BINARY` points to a
    vetted copy.
+6. **Permission-table interpretations (please confirm):**
+   - Billing and Auditor have no column in the table, so they currently get no permissions.
+   - "Dual approval if money-affecting" is applied to the Clinical Exec only, as written. Should the
+     Ops Exec's "Yes" also need dual approval?
+   - Care Coordinator final sign-off is allowed on any timesheet. Should it be limited to assigned
+     episodes?
+   - The Care Coordinator cannot view nurse stage/status (row "Force Bench Hold / Inactive");
+     bench eligibility is enforced by the domain when assigning.
+7. **Rule interpretations (please confirm):**
+   - Applied → Credentialing needs documents for all four credentials.
+   - Leaving ANY Bench Hold (including an executive hold) needs full re-credentialing plus both
+     agreements signed.
+   - Inactive is terminal: no reactivation path.
+   - BR-3 auto-hold applies to Bench Approved nurses only. The credential-impact Task is created
+     only when a nurse is moved to hold.
+   - A credential is Expiring within 60 days and Expired on its expiry date. If the nightly job
+     misses days, every crossed threshold is recorded but only the most urgent alert is sent.
+   - GPS accuracy is stored but not used in the geofence decision. A late clock-in is allowed
+     until the shift ends.
+   - The handover checklist item is required only on replacement-required shifts.
+   - Variance must be strictly greater than 15 min to become an Exception.
+   - A Rejected approval is treated like Returned (back to Exception), and resubmission restarts
+     the approval chain. A timesheet returned after its first approval stays locked, so the nurse
+     cannot edit it. Is that intended?
+   - Payouts: Failed → Ready retry is allowed, and Ready → Held when a new hold reason appears.
+   - Episodes close only from Active or Paused; is there a pre-contract cancellation path? Gates
+     for the other forward moves are left to Phase 2.
+   - Fatigue: a shift counts on the date it starts, and a "16 h day" is a shift of 16 h or more.
+   - Background-check outcomes are CLEAR / CONSIDER / CANCELLED (vendor-dependent).
 
 Resolved: business time zone is `Asia/Karachi` (stored in SystemSetting); intensity
 `SCHEDULED_HOURS` / `ROUND_THE_CLOCK` confirmed; IDs are uncapped.
