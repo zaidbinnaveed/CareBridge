@@ -35,6 +35,7 @@ import type {
   PortalAccountRow,
   RemittanceRow,
   SessionRow,
+  TrustedDeviceRow,
   ShiftAssignmentRow,
   ShiftRow,
   StaffUserRow,
@@ -71,6 +72,12 @@ export interface PortalAccountRepository extends Writable<PortalAccountRow> {
 
 export interface SessionRepository extends Writable<SessionRow> {
   findByTokenHash(tokenHash: string): Promise<SessionRow | null>;
+  revokeAllForAccount(accountId: string, at: Date): Promise<void>;
+}
+
+export interface TrustedDeviceRepository extends Writable<TrustedDeviceRow> {
+  findByTokenHash(tokenHash: string): Promise<TrustedDeviceRow | null>;
+  listByAccount(accountId: string): Promise<TrustedDeviceRow[]>;
   revokeAllForAccount(accountId: string, at: Date): Promise<void>;
 }
 
@@ -231,6 +238,7 @@ export interface Repositories {
   readonly portalAccounts: PortalAccountRepository;
   readonly staffSessions: SessionRepository;
   readonly portalSessions: SessionRepository;
+  readonly portalTrustedDevices: TrustedDeviceRepository;
   readonly emailVerifications: EmailVerificationRepository;
   readonly episodes: EpisodeRepository;
   readonly channels: ChannelRepository;

@@ -427,6 +427,7 @@ model PortalAccount {
 
   nurseProfile       NurseProfile?
   sessions           PortalSession[]
+  trustedDevices     PortalTrustedDevice[]
   emailVerifications EmailVerificationToken[]
   familyPayerContact FamilyPayerContact?
   partnerContact     PartnerContact?
@@ -452,6 +453,23 @@ model StaffSession {
   userAgent     String?
 
   account StaffUser @relation(fields: [accountId], references: [id])
+
+  @@index([accountId])
+}
+
+/// Nurse portal only: a device on which MFA is remembered (owner decision 2026-11-28).
+/// The password is still required; revocable; all revoked on a password change.
+model PortalTrustedDevice {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  tokenHash  String    @unique
+  accountId  String    @db.Uuid
+  label      String
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  lastUsedAt DateTime  @db.Timestamptz(3)
+  expiresAt  DateTime  @db.Timestamptz(3)
+  revokedAt  DateTime? @db.Timestamptz(3)
+
+  account PortalAccount @relation(fields: [accountId], references: [id])
 
   @@index([accountId])
 }
@@ -1138,6 +1156,8 @@ model ShiftAssignment {
   assignedAt    DateTime         @default(now()) @db.Timestamptz(3)
   releasedAt    DateTime?        @db.Timestamptz(3)
   releaseReason String?
+  /// Owner decision 2026-11-28: a Care Coordinator assigned a HIGHER tier than the shift needs.
+  tierOverrideReason String?
   createdAt     DateTime         @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime         @updatedAt @db.Timestamptz(3)
 

@@ -34,6 +34,7 @@ import type {
   PortalAccountRow,
   RemittanceRow,
   SessionRow,
+  TrustedDeviceRow,
   ShiftAssignmentRow,
   ShiftRow,
   StaffUserRow,
@@ -198,6 +199,11 @@ export class MemoryStore {
       ),
       portalSessions: new Table<SessionRow>(
         'PortalSession',
+        now,
+        uniqueBy('token', (r) => r.tokenHash),
+      ),
+      portalTrustedDevices: new Table<TrustedDeviceRow>(
+        'PortalTrustedDevice',
         now,
         uniqueBy('token', (r) => r.tokenHash),
       ),
@@ -400,6 +406,22 @@ function createMemoryRepositories(s: MemoryStore): Repositories {
     },
     staffSessions: sessions(t.staffSessions),
     portalSessions: sessions(t.portalSessions),
+    portalTrustedDevices: {
+      insert: async (r) => t.portalTrustedDevices.insert(r),
+      update: async (id, p) => t.portalTrustedDevices.update(id, p),
+      findByTokenHash: async (h) => t.portalTrustedDevices.first((r) => r.tokenHash === h),
+      listByAccount: async (accountId) =>
+        t.portalTrustedDevices
+          .where((r) => r.accountId === accountId)
+          .sort(byDate((r) => r.createdAt)),
+      revokeAllForAccount: async (accountId, at) => {
+        for (const r of t.portalTrustedDevices.where(
+          (x) => x.accountId === accountId && x.revokedAt === null,
+        )) {
+          t.portalTrustedDevices.update(r.id, { revokedAt: at });
+        }
+      },
+    },
     emailVerifications: {
       insert: async (r) => t.emailVerifications.insert(r),
       update: async (id, p) => t.emailVerifications.update(id, p),

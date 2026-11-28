@@ -24,6 +24,11 @@ export const SESSION_COOKIE: Record<AccountKind, string> = {
   staff: 'cb_staff',
   portal: 'cb_nurse',
 };
+/**
+ * Nurse portal only (owner decision 2026-11-28): marks a trusted device on
+ * which MFA is remembered. Opaque token; only its hash is stored.
+ */
+export const DEVICE_COOKIE = 'cb_nurse_device';
 export const PENDING_COOKIE: Record<AccountKind, string> = {
   staff: 'cb_staff_pending',
   portal: 'cb_nurse_pending',

@@ -32,6 +32,9 @@ describe('system settings', () => {
       authLockoutMinutes: 15,
       authSessionIdleMinutes: 30,
       authSessionAbsoluteHours: 12,
+      authNurseSessionIdleMinutes: 840,
+      authNurseSessionAbsoluteHours: 24,
+      authTrustedDeviceDays: 30,
     });
   });
 

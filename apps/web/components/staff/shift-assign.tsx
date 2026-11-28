@@ -1,5 +1,5 @@
 'use client';
-import { Alert, Button, Field, Select } from '@carebridge/ui';
+import { Alert, Button, Field, Input, Select } from '@carebridge/ui';
 import { useState } from 'react';
 import { ActionError, useAction } from './use-action';
 
@@ -14,22 +14,32 @@ const describe = (w: FatigueWarning) =>
     ? `${w.days} consecutive days with a 16-hour shift (to ${w.endingOn})`
     : `${w.days}-day streak on the same episode (to ${w.endingOn})`;
 
-/** Assign a Bench Approved nurse (BR-1); BR-13 fatigue is a warning staff can override. */
+/**
+ * Assign a Bench Approved nurse (BR-1); BR-13 fatigue is a warning staff can
+ * override. A nurse of a HIGHER tier than the shift needs can be picked only
+ * with a reason (owner decision 2026-11-28; the server refuses lower tiers).
+ */
 export function ShiftAssign({
   shiftId,
+  shiftTier,
   nurses,
 }: {
   shiftId: string;
+  shiftTier: string;
   nurses: { id: string; displayName: string; roleTier: string }[];
 }) {
   const { busy, error, setError, run } = useAction();
   const [nurseId, setNurseId] = useState(nurses[0]?.id ?? '');
   const [warnings, setWarnings] = useState<FatigueWarning[] | null>(null);
+  const [overrideReason, setOverrideReason] = useState('');
+  const chosen = nurses.find((n) => n.id === nurseId);
+  const needsOverride = chosen !== undefined && chosen.roleTier !== shiftTier;
 
   async function assign(acknowledgeFatigueWarning: boolean) {
     const r = await run(`/api/staff/shifts/${shiftId}/assign`, {
       nurseId,
       acknowledgeFatigueWarning,
+      ...(needsOverride ? { tierOverrideReason: overrideReason } : {}),
     });
     if (!r.ok && r.error.code === 'FATIGUE_WARNING') {
       setError(null);
@@ -76,7 +86,26 @@ export function ShiftAssign({
             </Select>
           </Field>
         </div>
-        <Button busy={busy} onClick={() => assign(false)} disabled={!nurseId}>
+        {needsOverride ? (
+          <div className="min-w-48 grow">
+            <Field
+              id={`tier-reason-${shiftId}`}
+              label={`Reason for a ${chosen.roleTier} on a ${shiftTier} shift`}
+            >
+              <Input
+                id={`tier-reason-${shiftId}`}
+                value={overrideReason}
+                maxLength={500}
+                onChange={(e) => setOverrideReason(e.target.value)}
+              />
+            </Field>
+          </div>
+        ) : null}
+        <Button
+          busy={busy}
+          onClick={() => assign(false)}
+          disabled={!nurseId || (needsOverride && overrideReason.trim() === '')}
+        >
           Assign
         </Button>
       </div>

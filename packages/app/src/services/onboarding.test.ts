@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { CREDENTIAL_TYPES } from '@carebridge/domain';
 import * as onboarding from './onboarding.ts';
 import * as staffNurses from './staff-nurses.ts';
-import { PDF, PNG, createHarness } from '../test/harness.ts';
+import { totpCode } from '../auth/totp.ts';
+import { DEV_TOTP_SECRET, PDF, PNG, createHarness } from '../test/harness.ts';
 import { createApplicant, envelopeOf, upload } from '../test/flows.ts';
 
 describe('Acceptance 1: applicant -> Bench Approved (N-1.5, N-1.6, N-2.1, N-2.2, BR-2)', () => {
@@ -136,13 +137,15 @@ describe('N-1.2 to N-1.4 profile', () => {
   });
 
   it('updates phone and availability at once, and holds a new email until verified', async () => {
-    const h = createHarness();
+    const h = createHarness(undefined, { auth: true });
     const me = h.nurse('Bella');
     const updated = await h.audited(() =>
       onboarding.updateMe(me, {
         phone: '+1 555 0177',
         availability: [{ day: 2, from: '07:00', to: '19:00' }],
         email: 'bella.new@nurse.test',
+        // Owner decision 2026-11-28: an email change needs a fresh MFA code.
+        mfaCode: totpCode(DEV_TOTP_SECRET, h.now),
       }),
     );
     expect(updated).toMatchObject({
@@ -162,9 +165,12 @@ describe('N-1.2 to N-1.4 profile', () => {
   });
 
   it('refuses an email address already used by another account', async () => {
-    const h = createHarness();
+    const h = createHarness(undefined, { auth: true });
     await expect(
-      onboarding.updateMe(h.nurse('Bella'), { email: 'ben.bench@nurse.test' }),
+      onboarding.updateMe(h.nurse('Bella'), {
+        email: 'ben.bench@nurse.test',
+        mfaCode: totpCode(DEV_TOTP_SECRET, h.now),
+      }),
     ).rejects.toMatchObject({ code: 'CONFLICT' });
   });
 });

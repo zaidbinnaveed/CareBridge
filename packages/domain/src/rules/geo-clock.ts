@@ -145,11 +145,13 @@ export function evaluateClockOut(
  * non-cancelled shift on the same episode whose start is closest to this
  * shift's END, within the handover window (SystemSetting
  * `clock.handoverWindowMin`, default 60 min) either side. Other overlapping
- * shifts on the episode are not the relief.
+ * shifts on the episode are not the relief, and a shift on ANY OTHER episode
+ * never is, even if the caller passes one in (owner decision 2026-11-28).
  */
 export function findReliefShift<
   S extends {
     readonly id: string;
+    readonly episodeId: string;
     readonly startsAt: Date;
     readonly endsAt: Date;
     readonly status: string;
@@ -161,6 +163,7 @@ export function findReliefShift<
     .filter(
       (s) =>
         s.id !== current.id &&
+        s.episodeId === current.episodeId &&
         s.status !== 'CANCELLED' &&
         Math.abs(s.startsAt.getTime() - end) <= window,
     )

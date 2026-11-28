@@ -2,6 +2,10 @@ import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 3100;
 
+// The test runner imports the development seed credentials (e2e/auth.e2e.ts),
+// which refuse to load outside development and test.
+(process.env as Record<string, string | undefined>).NODE_ENV ??= 'test';
+
 export default defineConfig({
   testDir: './e2e',
   // *.e2e.ts so Vitest's default *.test / *.spec globs never pick these up.
@@ -24,6 +28,8 @@ export default defineConfig({
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
     env: {
+      // `next dev` is a development server whatever the runner's NODE_ENV is.
+      NODE_ENV: 'development',
       ALLOW_REAL_PHI: 'false',
       CAREBRIDGE_TEST_MODE: '1',
       CAREBRIDGE_AUTH_PER_IP_LIMIT: '5000',

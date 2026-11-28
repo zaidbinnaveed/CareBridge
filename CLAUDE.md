@@ -28,6 +28,8 @@ clinical record**: one monorepo, one web app, five portals, one Postgres databas
   listed with a reason and approved by the owner first.
 - Well-known packages only; exact versions via the `catalog:` in `pnpm-workspace.yaml`;
   `minimumReleaseAge` blocks versions published in the last 14 days.
+- Licences: MPL-2.0 packages (e.g. `lightningcss`, pulled in by Tailwind v4) are accepted only
+  as **unmodified** dependencies. Never patch, fork, vendor or copy their source into this repo.
 - No git hooks (Husky / lint-staged) until the owner asks.
 - Verify with `pnpm.cmd lint`, `pnpm.cmd typecheck`, `pnpm.cmd test` before declaring done.
 - Local commits are fine; never push or otherwise touch GitHub (the owner does that).
@@ -58,11 +60,11 @@ Portals: Nurse (P1) | Operations (P2) | Admin (P3) | Family (P4) | Partner (P5)
 
 | Layer      | Choice                                                                                                                                    |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Repo       | pnpm workspaces + Turborepo: `apps/web`, `packages/domain`, `packages/db`, `packages/integrations`, `packages/ui`                         |
+| Repo       | pnpm workspaces + Turborepo: `apps/web`, `packages/domain`, `packages/app`, `packages/db`, `packages/integrations`, `packages/ui`         |
 | Web + API  | Next.js App Router; portal routes `/nurse`, `/ops`, `/admin`, `/family`, `/partner`, each with its own layout; route handlers for the API |
 | Validation | Zod schemas shared by API and forms                                                                                                       |
 | Database   | PostgreSQL + Prisma                                                                                                                       |
-| Auth       | Auth.js, password + TOTP MFA; **separate** staff and portal account tables                                                                |
+| Auth       | In-house module on `node:crypto` (owner-approved swap for Auth.js), password + TOTP MFA; **separate** staff and portal account tables     |
 | Jobs       | pg-boss (Postgres-backed queue)                                                                                                           |
 | Files      | S3-compatible private bucket (MinIO locally), short-lived signed URLs                                                                     |
 | UI         | Tailwind + shadcn/ui; nurse portal is a mobile-first installable PWA                                                                      |
@@ -70,6 +72,22 @@ Portals: Nurse (P1) | Operations (P2) | Admin (P3) | Family (P4) | Partner (P5)
 | Local dev  | Docker Compose: Postgres, MinIO, Mailpit                                                                                                  |
 
 Swap a choice only with a note in the open questions. Package boundaries matter more than libraries.
+
+**Packages (owner-approved layout).**
+
+- `packages/domain`: pure business rules, state machines, the policy module, schemas. No I/O.
+- `packages/app`: the layer between the rules and the web app. Repository interfaces (one per
+  Phase 1 aggregate) with in-memory and Prisma implementations, the application services (every
+  write runs in a transaction with its audit entry), auth and the job scheduler interface.
+- `packages/db`: Prisma schema, migrations, seed, settings reader, ID allocator.
+- `packages/integrations`: vendor interfaces and fakes. `packages/ui`: shared components.
+- `apps/web`: route handlers and screens. They call `packages/app` services and never re-implement
+  rules.
+
+**Sessions (owner decision 2026-11-28, values in SystemSetting).** Staff portals: 30 min idle,
+12 h absolute. Nurse portal: 14 h idle, 24 h absolute, plus an optional 30-day trusted device
+(MFA remembered on that device, the password is always required, and the nurse can revoke it).
+Changing email, password or payout details always needs a fresh MFA code (`verifyStepUp`).
 Money is integer cents. Timestamps are UTC, with the episode's time zone stored alongside.
 
 ## Core domain model

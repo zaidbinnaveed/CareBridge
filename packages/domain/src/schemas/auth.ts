@@ -7,7 +7,11 @@ export const newPassword = z.string().min(12, 'use at least 12 characters').max(
 export const totpCode = z.string().regex(/^\d{6}$/, 'enter the 6-digit code');
 
 export const signInSchema = z.strictObject({ email, password: z.string().min(1).max(200) });
-export const mfaCodeSchema = z.strictObject({ code: totpCode });
+export const mfaCodeSchema = z.strictObject({
+  code: totpCode,
+  /** Nurse portal only: remember MFA on this device (owner decision 2026-11-28). */
+  rememberDevice: z.boolean().default(false),
+});
 export const verifyEmailSchema = z.strictObject({ token: z.string().min(20).max(200) });
 
 /** Applicant self sign-up (acceptance criterion 1: "a new applicant signs up"). */

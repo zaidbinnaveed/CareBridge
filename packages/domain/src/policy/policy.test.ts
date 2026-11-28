@@ -50,6 +50,7 @@ const IN_SCOPE: { [A in Action]: ActionResources[A] } = {
   'timesheet.signoff.final': {},
   'shift.view': { householdId: 'hh-1', coordinatorId: 'cc-1', assignedNurseIds: ['n-1'] },
   'shift.assign': { coordinatorId: 'cc-1' },
+  'shift.assign.tierOverride': { coordinatorId: 'cc-1' },
   'nurse.forceHoldOrInactive': {},
   'nurse.status.view': { nurseId: 'n-1' },
   'pay.view': { nurseId: 'n-1' },
@@ -178,6 +179,11 @@ const TABLE: { row: string; action: Action; expect: Record<ActorName, Expect> }[
   {
     row: 'Assign nurses to shifts (assign)',
     action: 'shift.assign',
+    expect: none({ 'Care Coord.': YES }),
+  },
+  {
+    row: 'Assign nurses to shifts (higher-tier override, owner decision)',
+    action: 'shift.assign.tierOverride',
     expect: none({ 'Care Coord.': YES }),
   },
   {
@@ -369,6 +375,7 @@ describe('Billing and Auditor (owner decision 2026-11-27)', () => {
       'timesheet.approve.nonClinical',
       'timesheet.signoff.final',
       'shift.assign',
+      'shift.assign.tierOverride',
       'nurse.forceHoldOrInactive',
       'payout.prepare',
       'payout.release',
@@ -432,6 +439,7 @@ describe('scope checks (records outside the actor’s scope)', () => {
     expect(can(cc, 'quote.manage', { coordinatorId: 'cc-other' })).toBe(false);
     expect(can(cc, 'quote.view', { coordinatorId: null })).toBe(false);
     expect(can(cc, 'shift.assign', { coordinatorId: 'cc-other' })).toBe(false);
+    expect(can(cc, 'shift.assign.tierOverride', { coordinatorId: 'cc-other' })).toBe(false);
     expect(
       can(cc, 'shift.view', {
         householdId: 'hh-1',

@@ -101,6 +101,7 @@ let world: {
   completedShiftId: string;
   timesheetId: string;
   payoutId: string;
+  bellaDeviceId: string;
 };
 
 beforeAll(async () => {
@@ -168,6 +169,17 @@ beforeAll(async () => {
     { body: PDF },
   );
 
+  // One of Bella's trusted devices (owner decision 2026-11-28).
+  const device = await deps.repos.portalTrustedDevices.insert({
+    accountId: bella.portalAccountId,
+    tokenHash: 'authz-test-device',
+    label: 'Bella phone',
+    createdAt: new Date(now),
+    lastUsedAt: new Date(now),
+    expiresAt: new Date(now + 30 * 86_400_000),
+    revokedAt: null,
+  });
+
   world = {
     cookies: {
       bella: await cookie('portal', 'bella.bench@nurse.test'),
@@ -184,11 +196,14 @@ beforeAll(async () => {
       ts.id,
       payout.id,
       '100 Example Street',
+      device.id,
+      'Bella phone',
     ],
     current: { shiftId: current.id, episodeId: episodeA.id },
     completedShiftId: done.id,
     timesheetId: ts.id,
     payoutId: payout.id,
+    bellaDeviceId: device.id,
   };
 }, 60_000);
 
@@ -259,6 +274,8 @@ function nurseEndpoints(): Endpoint[] {
     { route: 'nurse/timesheets/[id]/submit', method: 'POST', params: { id: w.timesheetId } },
     { route: 'nurse/payouts', method: 'GET' },
     { route: 'nurse/payouts/[id]/remittance.pdf', method: 'GET', params: { id: w.payoutId } },
+    { route: 'nurse/devices', method: 'GET' },
+    { route: 'nurse/devices/[id]/revoke', method: 'POST', params: { id: w.bellaDeviceId } },
   ];
 }
 
@@ -363,6 +380,7 @@ describe('Acceptance 8: nurse B can never read or change nurse A’s records', (
     'nurse/timesheets/[id]',
     'nurse/timesheets/[id]/submit',
     'nurse/payouts/[id]/remittance.pdf',
+    'nurse/devices/[id]/revoke',
   ])('%s targeted at Bella’s record answers 404 for Ben', async (route) => {
     const targeted = nurseEndpoints().filter(
       (x) => x.route === route && !(x.method === 'GET' && !x.params),
@@ -387,6 +405,7 @@ describe('Acceptance 8: nurse B can never read or change nurse A’s records', (
       'nurse/channels',
       'nurse/timesheets',
       'nurse/payouts',
+      'nurse/devices',
     ]);
     for (const e of own) {
       const res = await call(e, world.cookies.ben);

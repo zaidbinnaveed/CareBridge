@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { DEV_SEED_PASSWORD, DEV_SEED_TOTP_SECRET } from '../server/dev-credentials';
 import { totp } from './support/totp';
+import { E2E_PASSWORD, enrolMfa, newApplicant } from './support/world';
 
 // N-1.1 over HTTP: password + mandatory TOTP MFA, separate staff and nurse sessions.
 
@@ -73,4 +74,63 @@ test('N-1.1 acceptance 1: a new applicant signs up, verifies the email and enrol
     displayName: 'Eve',
     stage: 'APPLIED',
   });
+});
+
+test('N-1.1 owner decision: a trusted device skips the code, never the password; email and password changes need a fresh code', async ({
+  request,
+}, info) => {
+  test.setTimeout(120_000);
+  const nurse = await newApplicant(info);
+  const secret = await enrolMfa(info, nurse.email);
+
+  // Sign in with the code and "remember this device".
+  const signIn = await request.post('/api/auth/nurse/sign-in', {
+    data: { email: nurse.email, password: E2E_PASSWORD },
+  });
+  expect(await signIn.json()).toEqual({ next: 'MFA_VERIFY' });
+  const verify = await request.post('/api/auth/nurse/mfa/verify', {
+    data: { code: totp(secret), rememberDevice: true },
+  });
+  expect(verify.status()).toBe(200);
+  const cookies = verify.headersArray().filter((h) => h.name.toLowerCase() === 'set-cookie');
+  const device = cookies.find((c) => c.value.startsWith('cb_nurse_device='))?.value ?? '';
+  expect(device).toMatch(/HttpOnly/);
+  const maxAge = Number(/Max-Age=(\d+)/.exec(device)?.[1]);
+  expect(maxAge).toBeGreaterThan(29 * 86_400);
+  expect(maxAge).toBeLessThanOrEqual(30 * 86_400);
+  const session = cookies.find((c) => c.value.startsWith('cb_nurse='))?.value ?? '';
+  // Nurse sessions last longer than a 16-hour shift (cookie bounded by the server's expiry).
+  expect(Number(/Max-Age=(\d+)/.exec(session)?.[1])).toBeGreaterThan(16 * 3600);
+
+  const devices = await (await request.get('/api/nurse/devices')).json();
+  expect(devices).toHaveLength(1);
+  expect(devices[0]).toMatchObject({ current: true });
+
+  // Sign out, then sign in again on the same device: the password is enough.
+  await request.post('/api/auth/nurse/sign-out');
+  expect(
+    (
+      await request.post('/api/auth/nurse/sign-in', {
+        data: { email: nurse.email, password: 'not the password' },
+      })
+    ).status(),
+  ).toBe(401);
+  const again = await request.post('/api/auth/nurse/sign-in', {
+    data: { email: nurse.email, password: E2E_PASSWORD },
+  });
+  expect(await again.json()).toEqual({ next: 'SIGNED_IN' });
+  expect((await request.get('/api/nurse/me')).status()).toBe(200);
+
+  // Changing the email needs a fresh code, even on this trusted device.
+  const noCode = await request.patch('/api/nurse/me', { data: { email: `x.${nurse.email}` } });
+  expect(noCode.status()).toBe(403);
+  expect((await noCode.json()).error.code).toBe('MFA_REQUIRED');
+  // ...and so does the password (a code for the next step: codes are single use).
+  const nextCode = totp(secret, new Date(Date.now() + 30_000));
+  const pw = await request.post('/api/auth/nurse/password', {
+    data: { currentPassword: E2E_PASSWORD, newPassword: 'another e2e passphrase', code: nextCode },
+  });
+  expect(pw.status()).toBe(200);
+  // The password change forgot every trusted device.
+  expect(await (await request.get('/api/nurse/devices')).json()).toEqual([]);
 });

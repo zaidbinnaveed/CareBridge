@@ -66,6 +66,8 @@ export interface ActionResources {
     readonly assignedNurseIds: readonly string[];
   };
   'shift.assign': { readonly coordinatorId: string | null };
+  /** Assign a HIGHER-tier nurse than the shift needs, with a recorded reason (owner decision). */
+  'shift.assign.tierOverride': { readonly coordinatorId: string | null };
   /** Row "Force Bench Hold / Inactive" (also lifting a hold and reactivating). */
   'nurse.forceHoldOrInactive': Record<string, never>;
   'nurse.status.view': { readonly nurseId: string };
@@ -129,6 +131,7 @@ export const ACTIONS = [
   'timesheet.signoff.final',
   'shift.view',
   'shift.assign',
+  'shift.assign.tierOverride',
   'nurse.forceHoldOrInactive',
   'nurse.status.view',
   'pay.view',
@@ -304,6 +307,8 @@ const RULES: Rules = {
     });
   },
   'shift.assign': (a, r) => staff(a, r, { CARE_COORDINATOR: ifAssignedCoordinator() }),
+  // Owner decision 2026-11-28: only the Care Coordinator, only on assigned episodes.
+  'shift.assign.tierOverride': (a, r) => staff(a, r, { CARE_COORDINATOR: ifAssignedCoordinator() }),
 
   // Force Bench Hold / Inactive: CE Yes | OE Yes | Auditor view status | Nurse see own status
   'nurse.forceHoldOrInactive': (a, r) =>

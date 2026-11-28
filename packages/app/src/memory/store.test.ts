@@ -78,6 +78,7 @@ describe('in-memory repositories behave like the database', () => {
       assignedAt: new Date(),
       releasedAt: null,
       releaseReason: null,
+      tierOverrideReason: null,
     };
     t.assignments.insert({ ...a, nurseId: 'n1' });
     expect(() => t.assignments.insert({ ...a, nurseId: 'n2' })).toThrow(/current assignment/);

@@ -2,7 +2,8 @@
 /**
  * N-1.3: phone, email (re-verified before it takes effect) and the weekly
  * availability pattern (day of week x time window), plus message consent.
- * Validated with the shared schema before it is sent.
+ * Validated with the shared schema before it is sent. Changing the email
+ * always needs a fresh authenticator code (owner decision 2026-11-28).
  */
 import { updateMeSchema } from '@carebridge/domain/schemas';
 import { Alert, Button, Card, Checkbox, Field, Input, Select } from '@carebridge/ui';
@@ -23,6 +24,8 @@ export function ProfileForm(props: {
 }) {
   const router = useRouter();
   const [windows, setWindows] = useState<Window[]>(props.availability.map((w) => ({ ...w })));
+  const [emailValue, setEmailValue] = useState(props.email);
+  const emailChanging = emailValue.trim().toLowerCase() !== props.email.toLowerCase();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
 
@@ -30,12 +33,17 @@ export function ProfileForm(props: {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const email = String(f.get('email') ?? '').trim();
+    const mfaCode = String(f.get('mfaCode') ?? '').trim();
     const input = {
       phone: String(f.get('phone') ?? '').trim(),
       availability: windows,
       emailConsent: f.get('emailConsent') === 'on',
       smsConsent: f.get('smsConsent') === 'on',
-      ...(email && email.toLowerCase() !== props.email.toLowerCase() ? { email } : {}),
+      // An empty code is left out so the server answers with its step-up prompt
+      // (403 MFA_REQUIRED) instead of a bare schema error.
+      ...(email && email.toLowerCase() !== props.email.toLowerCase()
+        ? { email, ...(mfaCode ? { mfaCode } : {}) }
+        : {}),
     };
     const parsed = updateMeSchema.safeParse(input);
     if (!parsed.success) {
@@ -50,6 +58,7 @@ export function ProfileForm(props: {
     const r = await api('/api/nurse/me', { method: 'PATCH', body: parsed.data });
     setBusy(false);
     if (!r.ok) return setMessage({ tone: 'danger', text: r.error.message });
+    setEmailValue(props.email);
     setMessage({
       tone: 'success',
       text:
@@ -82,11 +91,29 @@ export function ProfileForm(props: {
             id="email"
             name="email"
             type="email"
-            defaultValue={props.email}
+            value={emailValue}
+            onChange={(e) => setEmailValue(e.target.value)}
             autoComplete="email"
             hasHint
           />
         </Field>
+        {emailChanging ? (
+          <Field
+            id="mfaCode"
+            label="6-digit code from your authenticator app"
+            hint="Needed to change your email."
+          >
+            <Input
+              id="mfaCode"
+              name="mfaCode"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              hasHint
+            />
+          </Field>
+        ) : null}
         <Field id="phone" label="Mobile phone">
           <Input id="phone" name="phone" type="tel" defaultValue={props.phone} autoComplete="tel" />
         </Field>

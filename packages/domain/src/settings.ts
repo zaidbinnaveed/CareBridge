@@ -33,10 +33,16 @@ export interface SystemSettings {
   /** Failed sign-in attempts (password or MFA code) before the account locks. */
   readonly authMaxFailedAttempts: number;
   readonly authLockoutMinutes: number;
-  /** Sessions expire after this much inactivity... */
+  /** STAFF sessions expire after this much inactivity... */
   readonly authSessionIdleMinutes: number;
   /** ...and never last longer than this. */
   readonly authSessionAbsoluteHours: number;
+  /** NURSE portal sessions: idle timeout (owner decision: 14 h, a whole shift)... */
+  readonly authNurseSessionIdleMinutes: number;
+  /** ...and maximum lifetime. */
+  readonly authNurseSessionAbsoluteHours: number;
+  /** Nurse portal: how long a trusted device remembers MFA (owner decision: 30 days). */
+  readonly authTrustedDeviceDays: number;
 }
 
 interface SettingSpec<K extends keyof SystemSettings> {
@@ -161,14 +167,33 @@ export const SYSTEM_SETTING_SPECS = {
   },
   'auth.sessionIdleMinutes': {
     field: 'authSessionIdleMinutes',
-    description: 'Sessions expire after this many minutes without activity',
+    description: 'Staff portal sessions expire after this many minutes without activity',
     defaultValue: 30,
     isValid: positiveInt,
   },
   'auth.sessionAbsoluteHours': {
     field: 'authSessionAbsoluteHours',
-    description: 'Maximum session lifetime in hours',
+    description: 'Maximum staff portal session lifetime in hours',
     defaultValue: 12,
+    isValid: positiveInt,
+  },
+  'auth.nurseSessionIdleMinutes': {
+    field: 'authNurseSessionIdleMinutes',
+    description:
+      'Nurse portal sessions expire after this many minutes without activity (owner: 14 h)',
+    defaultValue: 14 * 60,
+    isValid: positiveInt,
+  },
+  'auth.nurseSessionAbsoluteHours': {
+    field: 'authNurseSessionAbsoluteHours',
+    description: 'Maximum nurse portal session lifetime in hours (at least the idle timeout)',
+    defaultValue: 24,
+    isValid: positiveInt,
+  },
+  'auth.trustedDeviceDays': {
+    field: 'authTrustedDeviceDays',
+    description: 'Nurse portal: days a trusted device skips the MFA code at sign-in (revocable)',
+    defaultValue: 30,
     isValid: positiveInt,
   },
 } as const satisfies { [key: string]: SettingSpec<keyof SystemSettings> };

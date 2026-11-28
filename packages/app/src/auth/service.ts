@@ -8,10 +8,15 @@
  *      and what comes next: MFA_ENROL (first sign-in) or MFA_VERIFY.
  *   2. startMfaEnrolment (first time only) -> secret + otpauth URI.
  *   3. verifyMfa(code) -> the pending session is revoked and a NEW full session
- *      token is issued (no session fixation).
- * Sessions expire after `auth.sessionIdleMinutes` of inactivity and never
- * outlive `auth.sessionAbsoluteHours`. Tokens are random 256-bit values;
- * only their SHA-256 is stored.
+ *      token is issued (no session fixation). A nurse may ask to trust the
+ *      device: later sign-ins on it still need the password but skip the code
+ *      (signIn answers SIGNED_IN directly) until the device expires or is revoked.
+ * Session lifetimes per portal (owner decision 2026-11-28, SystemSetting):
+ *   staff  `auth.sessionIdleMinutes` (30) idle, `auth.sessionAbsoluteHours` (12)
+ *   nurse  `auth.nurseSessionIdleMinutes` (14 h) idle, `auth.nurseSessionAbsoluteHours`
+ * Changing email or password (and, once stored, payout details) always needs a
+ * fresh MFA code (`verifyStepUp`), trusted device or not.
+ * Tokens are random 256-bit values; only their SHA-256 is stored.
  */
 import { CREDENTIAL_TYPES, type NurseRoleTier, type SystemSettings } from '@carebridge/domain';
 import type { NurseSignUpInput } from '@carebridge/domain/schemas';
@@ -23,7 +28,13 @@ import {
   type Principal,
   type ServiceContext,
 } from '../context.ts';
-import { BlockedError, TooManyRequestsError, UnauthorizedError } from '../errors.ts';
+import {
+  AppError,
+  BlockedError,
+  NotFoundError,
+  TooManyRequestsError,
+  UnauthorizedError,
+} from '../errors.ts';
 import type { PortalAccountRow, SessionRow, StaffUserRow } from '../records.ts';
 import { requestEmailVerification } from '../services/email-verification.ts';
 import {
@@ -153,47 +164,142 @@ function isLocked(account: Account, now: Date): boolean {
   return account.lockedUntil !== null && account.lockedUntil.getTime() > now.getTime();
 }
 
+/** Idle and absolute session limits for one portal (staff vs nurse), from SystemSetting. */
+export function sessionLimits(
+  settings: SystemSettings,
+  kind: AccountKind,
+): { readonly idleMinutes: number; readonly absoluteHours: number } {
+  return kind === 'staff'
+    ? {
+        idleMinutes: settings.authSessionIdleMinutes,
+        absoluteHours: settings.authSessionAbsoluteHours,
+      }
+    : {
+        idleMinutes: settings.authNurseSessionIdleMinutes,
+        absoluteHours: settings.authNurseSessionAbsoluteHours,
+      };
+}
+
 async function newSession(
   ctx: ServiceContext,
   kind: AccountKind,
   accountId: string,
   mfaVerified: boolean,
   settings: SystemSettings,
-) {
+): Promise<{ token: string; expiresAt: Date }> {
   const token = randomToken();
   const now = ctx.now();
+  const expiresAt = new Date(
+    now.getTime() +
+      (mfaVerified ? sessionLimits(settings, kind).absoluteHours * 3_600_000 : PENDING_SESSION_MS),
+  );
   await repos(ctx, kind).sessions.insert({
     tokenHash: sha256(token),
     accountId,
     mfaVerifiedAt: mfaVerified ? now : null,
     createdAt: now,
     lastSeenAt: now,
-    expiresAt: new Date(
-      now.getTime() +
-        (mfaVerified ? settings.authSessionAbsoluteHours * 3_600_000 : PENDING_SESSION_MS),
-    ),
+    expiresAt,
     revokedAt: null,
     ipAddress: ctx.request.ipAddress,
     userAgent: ctx.request.userAgent,
   });
-  return token;
+  return { token, expiresAt };
+}
+
+/** A full session's token and when it ends (the cookie never outlives it). */
+export interface IssuedSession {
+  readonly token: string;
+  readonly expiresAt: Date;
+}
+
+/** A trusted-device cookie token (nurse portal only). */
+export interface IssuedDevice {
+  readonly token: string;
+  readonly expiresAt: Date;
+}
+
+/** Marks a successful sign-in on the account (shared by the code step and trusted devices). */
+async function completeSignIn(ctx: ServiceContext, kind: AccountKind, account: Account) {
+  await repos(ctx, kind).accounts.update(account.id, {
+    failedLoginCount: 0,
+    lockedUntil: null,
+    lastLoginAt: ctx.now(),
+  });
+}
+
+/** The account's trusted device behind `deviceToken`, if it is still valid. */
+async function validTrustedDevice(
+  ctx: ServiceContext,
+  accountId: string,
+  deviceToken: string | null | undefined,
+) {
+  if (!deviceToken) return null;
+  const device = await ctx.repos.portalTrustedDevices.findByTokenHash(sha256(deviceToken));
+  if (
+    !device ||
+    device.accountId !== accountId ||
+    device.revokedAt !== null ||
+    device.expiresAt.getTime() <= ctx.now().getTime()
+  ) {
+    return null;
+  }
+  return device;
+}
+
+async function trustDevice(
+  ctx: ServiceContext,
+  account: Account,
+  settings: SystemSettings,
+): Promise<IssuedDevice> {
+  const token = randomToken();
+  const now = ctx.now();
+  const expiresAt = new Date(now.getTime() + settings.authTrustedDeviceDays * 86_400_000);
+  const device = await ctx.repos.portalTrustedDevices.insert({
+    accountId: account.id,
+    tokenHash: sha256(token),
+    label: (ctx.request.userAgent ?? 'Unknown browser').slice(0, 120),
+    createdAt: now,
+    lastUsedAt: now,
+    expiresAt,
+    revokedAt: null,
+  });
+  await auditAuth(ctx, 'portal', account, 'auth.trustedDevice.added', {
+    deviceId: device.id,
+    expiresAt: expiresAt.toISOString(),
+  });
+  return { token, expiresAt };
 }
 
 // ---------------------------------------------------------------------------
 // Sign-in
 // ---------------------------------------------------------------------------
 
-export interface SignInResult {
-  /** A PENDING session token: it grants nothing until MFA succeeds. */
-  readonly token: string;
-  readonly next: 'MFA_ENROL' | 'MFA_VERIFY';
-}
+export type SignInResult =
+  | {
+      /** A PENDING session token: it grants nothing until MFA succeeds. */
+      readonly token: string;
+      readonly expiresAt: Date;
+      readonly next: 'MFA_ENROL' | 'MFA_VERIFY';
+    }
+  | {
+      /** Nurse on a trusted device: a FULL session, no code step. */
+      readonly token: string;
+      readonly expiresAt: Date;
+      readonly next: 'SIGNED_IN';
+    };
 
+/**
+ * Step 1. `deviceToken` is the nurse's trusted-device cookie, if any: when it
+ * is valid for THIS account the code step is skipped (the password never is).
+ * Staff never have trusted devices.
+ */
 export async function signIn(
   ctx: ServiceContext,
   kind: AccountKind,
   input: { email: string; password: string },
   limits: AuthLimits,
+  deviceToken: string | null = null,
 ): Promise<SignInResult> {
   throttle(ctx, limits, input.email);
   const outcome = await ctx.repos.transaction(async (): Promise<Outcome<SignInResult>> => {
@@ -238,9 +344,25 @@ export async function signIn(
         ),
       );
     }
-    const token = await newSession(ctx, kind, account.id, false, settings);
+    if (kind === 'portal' && account.mfaEnabledAt) {
+      const device = await validTrustedDevice(ctx, account.id, deviceToken);
+      if (device) {
+        await ctx.repos.portalTrustedDevices.update(device.id, { lastUsedAt: now });
+        await completeSignIn(ctx, kind, account);
+        const full = await newSession(ctx, kind, account.id, true, settings);
+        await auditAuth(ctx, kind, account, 'auth.signIn.succeeded', {
+          via: 'trustedDevice',
+          deviceId: device.id,
+        });
+        return done({ ...full, next: 'SIGNED_IN' as const });
+      }
+    }
+    const pending = await newSession(ctx, kind, account.id, false, settings);
     await auditAuth(ctx, kind, account, 'auth.password.accepted');
-    return done({ token, next: account.mfaEnabledAt ? 'MFA_VERIFY' : 'MFA_ENROL' });
+    return done({
+      ...pending,
+      next: account.mfaEnabledAt ? ('MFA_VERIFY' as const) : ('MFA_ENROL' as const),
+    });
   });
   return unwrap(outcome);
 }
@@ -285,15 +407,29 @@ export async function startMfaEnrolment(
   });
 }
 
-/** Second factor: on success the pending session is replaced by a new full session. */
+export interface VerifyMfaResult {
+  readonly session: IssuedSession;
+  /** Set when a nurse asked to trust this device. */
+  readonly device: IssuedDevice | null;
+}
+
+/**
+ * Second factor: on success the pending session is replaced by a new full
+ * session. `rememberDevice` (nurse portal only) also trusts this device for
+ * `auth.trustedDeviceDays`.
+ */
 export async function verifyMfa(
   ctx: ServiceContext,
   kind: AccountKind,
   token: string,
   code: string,
   limits: AuthLimits,
-): Promise<{ token: string }> {
-  const outcome = await ctx.repos.transaction(async (): Promise<Outcome<{ token: string }>> => {
+  options: { readonly rememberDevice?: boolean } = {},
+): Promise<VerifyMfaResult> {
+  if (options.rememberDevice && kind !== 'portal') {
+    throw new BlockedError('trusted devices are available on the nurse portal only');
+  }
+  const outcome = await ctx.repos.transaction(async (): Promise<Outcome<VerifyMfaResult>> => {
     const settings = await loadSettings(ctx.repos);
     const { session, account } = await pendingSession(ctx, kind, token);
     throttle(ctx, limits, account.email);
@@ -318,22 +454,199 @@ export async function verifyMfa(
     await accounts.update(account.id, {
       mfaEnabledAt: account.mfaEnabledAt ?? now,
       mfaLastStep: step,
-      failedLoginCount: 0,
-      lockedUntil: null,
-      lastLoginAt: now,
     });
+    await completeSignIn(ctx, kind, account);
     await sessions.update(session.id, { revokedAt: now });
     const full = await newSession(ctx, kind, account.id, true, settings);
     if (!account.mfaEnabledAt) await auditAuth(ctx, kind, account, 'auth.mfa.enrolled');
     await auditAuth(ctx, kind, account, 'auth.signIn.succeeded');
-    return done({ token: full });
+    const device = options.rememberDevice ? await trustDevice(ctx, account, settings) : null;
+    return done({ session: full, device });
   });
   return unwrap(outcome);
 }
 
 // ---------------------------------------------------------------------------
+// Step-up: a fresh MFA code for sensitive changes (owner decision 2026-11-28)
+// ---------------------------------------------------------------------------
+
+/** The caller must send a fresh MFA code with this change (403, code MFA_REQUIRED). */
+export class StepUpRequiredError extends AppError {
+  override readonly name = 'StepUpRequiredError';
+  constructor(message = 'enter a code from your authenticator app to confirm this change') {
+    super(403, 'MFA_REQUIRED', message);
+  }
+}
+
+/**
+ * Changing email, password or payout details ALWAYS needs a fresh TOTP code,
+ * even on a trusted device and inside a valid session. Runs in its own
+ * transaction so a wrong code is recorded (lockout counter, audit) even
+ * though the change is refused; a code can't be replayed (mfaLastStep).
+ */
+export async function verifyStepUp(
+  ctx: ServiceContext,
+  kind: AccountKind,
+  accountId: string,
+  code: string | undefined,
+  purpose: 'email.change' | 'password.change' | 'payout.details.change',
+): Promise<void> {
+  if (!code) throw new StepUpRequiredError();
+  const outcome = await ctx.repos.transaction(async (): Promise<Outcome<null>> => {
+    const settings = await loadSettings(ctx.repos);
+    const account = await repos(ctx, kind).accounts.get(accountId);
+    if (!account || account.deletedAt || !account.mfaSecretEnc || !account.mfaEnabledAt) {
+      return fail(new UnauthorizedError('sign in again', 'SESSION_EXPIRED'));
+    }
+    if (isLocked(account, ctx.now())) {
+      return fail(
+        new UnauthorizedError('Too many failed attempts. Try again later.', 'ACCOUNT_LOCKED'),
+      );
+    }
+    const step = verifyTotp(
+      decryptSecret(account.mfaSecretEnc, ctx.secretKey),
+      code,
+      ctx.now(),
+      account.mfaLastStep,
+    );
+    if (step === null) {
+      await recordFailure(ctx, kind, account, settings, `wrong MFA code (${purpose})`);
+      return fail(
+        new AppError(403, 'INVALID_CODE', 'That code is not right. Check your authenticator app.'),
+      );
+    }
+    await repos(ctx, kind).accounts.update(account.id, { mfaLastStep: step, failedLoginCount: 0 });
+    await auditAuth(ctx, kind, account, 'auth.stepUp.succeeded', { purpose });
+    return done(null);
+  });
+  unwrap(outcome);
+}
+
+// ---------------------------------------------------------------------------
+// Password change (needs the current password AND a fresh code)
+// ---------------------------------------------------------------------------
+
+export async function changePassword(
+  ctx: ServiceContext,
+  kind: AccountKind,
+  sessionToken: string | null,
+  input: { currentPassword: string; newPassword: string; code?: string | undefined },
+): Promise<void> {
+  const active = await activeSession(ctx, kind, sessionToken);
+  if (!active) throw new UnauthorizedError('sign in again', 'SESSION_EXPIRED');
+  const { session, account } = active;
+  // The current password is checked first; a wrong one counts towards lockout.
+  const checked = await ctx.repos.transaction(async (): Promise<Outcome<null>> => {
+    const settings = await loadSettings(ctx.repos);
+    if (!(await verifyPassword(input.currentPassword, account.passwordHash ?? ''))) {
+      await recordFailure(ctx, kind, account, settings, 'wrong current password');
+      return fail(new AppError(403, 'INVALID_PASSWORD', 'Your current password is not right.'));
+    }
+    return done(null);
+  });
+  unwrap(checked);
+  await verifyStepUp(ctx, kind, account.id, input.code, 'password.change');
+  const passwordHash = await hashPassword(input.newPassword);
+  await ctx.repos.transaction(async () => {
+    const now = ctx.now();
+    const { accounts, sessions } = repos(ctx, kind);
+    await accounts.update(account.id, { passwordHash });
+    // Every OTHER session ends, and no device stays trusted.
+    await sessions.revokeAllForAccount(account.id, now);
+    await sessions.update(session.id, { revokedAt: null });
+    if (kind === 'portal')
+      await ctx.repos.portalTrustedDevices.revokeAllForAccount(account.id, now);
+    await auditAuth(ctx, kind, account, 'auth.password.changed', {
+      otherSessionsRevoked: true,
+      trustedDevicesRevoked: kind === 'portal',
+    });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Trusted devices (nurse portal)
+// ---------------------------------------------------------------------------
+
+export interface TrustedDeviceDto {
+  readonly id: string;
+  readonly label: string;
+  readonly createdAt: string;
+  readonly lastUsedAt: string;
+  readonly expiresAt: string;
+  /** The device this request came from. */
+  readonly current: boolean;
+}
+
+/** The signed-in nurse's devices that are still trusted (whitelisted fields only). */
+export async function listTrustedDevices(
+  ctx: ServiceContext,
+  currentDeviceToken: string | null,
+): Promise<TrustedDeviceDto[]> {
+  if (ctx.principal.kind !== 'nurse') throw new UnauthorizedError('nurse sign-in required');
+  const now = ctx.now().getTime();
+  const currentHash = currentDeviceToken ? sha256(currentDeviceToken) : null;
+  const rows = await ctx.repos.portalTrustedDevices.listByAccount(ctx.principal.portalAccountId);
+  return rows
+    .filter((d) => d.revokedAt === null && d.expiresAt.getTime() > now)
+    .map((d) => ({
+      id: d.id,
+      label: d.label,
+      createdAt: d.createdAt.toISOString(),
+      lastUsedAt: d.lastUsedAt.toISOString(),
+      expiresAt: d.expiresAt.toISOString(),
+      current: d.tokenHash === currentHash,
+    }));
+}
+
+/** Stop trusting one of the nurse's own devices (another nurse's answers 404). */
+export async function revokeTrustedDevice(ctx: ServiceContext, deviceId: string): Promise<void> {
+  if (ctx.principal.kind !== 'nurse') throw new UnauthorizedError('nurse sign-in required');
+  const accountId = ctx.principal.portalAccountId;
+  await ctx.repos.transaction(async () => {
+    const devices = await ctx.repos.portalTrustedDevices.listByAccount(accountId);
+    const device = devices.find((d) => d.id === deviceId);
+    if (!device) throw new NotFoundError('device not found');
+    if (device.revokedAt) return;
+    await ctx.repos.portalTrustedDevices.update(device.id, { revokedAt: ctx.now() });
+    await auditAccount(ctx, accountId, {
+      action: 'auth.trustedDevice.revoked',
+      entityType: 'PortalTrustedDevice',
+      entityId: device.id,
+    });
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Sessions
 // ---------------------------------------------------------------------------
+
+/**
+ * A full, unexpired session and its active account, or null. A session past
+ * its portal's idle or absolute limit is revoked on the spot.
+ */
+async function activeSession(
+  ctx: ServiceContext,
+  kind: AccountKind,
+  token: string | null,
+): Promise<{ session: SessionRow; account: Account } | null> {
+  if (!token) return null;
+  const settings = await loadSettings(ctx.repos);
+  const { accounts, sessions } = repos(ctx, kind);
+  const session = await sessions.findByTokenHash(sha256(token));
+  const now = ctx.now();
+  if (!session || session.revokedAt || !session.mfaVerifiedAt) return null;
+  const { idleMinutes } = sessionLimits(settings, kind);
+  if (
+    session.expiresAt.getTime() <= now.getTime() ||
+    session.lastSeenAt.getTime() + idleMinutes * 60_000 <= now.getTime()
+  ) {
+    await ctx.repos.transaction(() => sessions.update(session.id, { revokedAt: now }));
+    return null;
+  }
+  const account = await accounts.get(session.accountId);
+  if (!account || account.deletedAt || account.status !== 'ACTIVE') return null;
+  return { session, account };
+}
 
 /** The principal behind a full session, or null (expired, revoked, MFA missing...). */
 export async function resolveSession(
@@ -341,23 +654,14 @@ export async function resolveSession(
   kind: AccountKind,
   token: string | null,
 ): Promise<Principal | null> {
-  if (!token) return null;
-  const settings = await loadSettings(ctx.repos);
-  const { accounts, sessions } = repos(ctx, kind);
-  const session = await sessions.findByTokenHash(sha256(token));
+  const active = await activeSession(ctx, kind, token);
+  if (!active) return null;
+  const { session, account } = active;
   const now = ctx.now();
-  if (!session || session.revokedAt || !session.mfaVerifiedAt) return null;
-  if (
-    session.expiresAt.getTime() <= now.getTime() ||
-    session.lastSeenAt.getTime() + settings.authSessionIdleMinutes * 60_000 <= now.getTime()
-  ) {
-    await ctx.repos.transaction(() => sessions.update(session.id, { revokedAt: now }));
-    return null;
-  }
-  const account = await accounts.get(session.accountId);
-  if (!account || account.deletedAt || account.status !== 'ACTIVE') return null;
   if (now.getTime() - session.lastSeenAt.getTime() > 60_000) {
-    await ctx.repos.transaction(() => sessions.update(session.id, { lastSeenAt: now }));
+    await ctx.repos.transaction(() =>
+      repos(ctx, kind).sessions.update(session.id, { lastSeenAt: now }),
+    );
   }
   if (kind === 'staff') {
     const staff = account as StaffUserRow;
@@ -494,7 +798,7 @@ export async function issueTestSession(
     const account = await repos(ctx, kind).accounts.findByEmail(email);
     if (!account) return null;
     const settings = await loadSettings(ctx.repos);
-    const token = await newSession(ctx, kind, account.id, true, settings);
+    const { token } = await newSession(ctx, kind, account.id, true, settings);
     await auditAuth(ctx, kind, account, 'auth.testSession.issued');
     return token;
   });

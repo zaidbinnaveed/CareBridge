@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { assignedShift, browserAs, newBenchNurse, open } from '../support/world';
+import { totp } from '../support/totp';
+import { assignedShift, browserAs, enrolMfa, newBenchNurse, open } from '../support/world';
 
 test('N-3.4 N-3.5 the episode channel warns about clinical words and posts only when the nurse confirms', async ({
   browser,
@@ -32,6 +33,7 @@ test('N-1.2 N-1.3 N-1.4 profile: contact details and availability; a new email w
 }, info) => {
   test.setTimeout(120_000);
   const nurse = await newBenchNurse(info);
+  const secret = await enrolMfa(info, nurse.email);
   const ctx = await browserAs(browser, info, 'nurse', nurse.email);
   const page = await ctx.newPage();
   await open(page, '/nurse/profile');
@@ -43,6 +45,13 @@ test('N-1.2 N-1.3 N-1.4 profile: contact details and availability; a new email w
   await page.getByLabel('To', { exact: true }).last().fill('17:00');
   const newEmail = `new.${nurse.email}`;
   await page.getByLabel('Email', { exact: true }).fill(newEmail);
+  // Owner decision 2026-11-28: an email change always needs a fresh code.
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText(/enter a code from your authenticator app/i)).toBeVisible();
+  await page
+    .getByRole('region', { name: 'Contact details' })
+    .getByLabel('6-digit code from your authenticator app')
+    .fill(totp(secret));
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByText(/We sent a link to your new email address/)).toBeVisible();
   await page.reload();

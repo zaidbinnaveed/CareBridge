@@ -15,6 +15,7 @@ import {
   type Page,
   type TestInfo,
 } from '@playwright/test';
+import { totp } from './totp';
 
 export const SITE_A = { latitude: 40.7506, longitude: -73.9972, accuracy: 8 };
 export const SITE_B = { latitude: 40.7317, longitude: -73.9891, accuracy: 8 };
@@ -105,7 +106,7 @@ export async function newApplicant(
       email,
       phone: '+1 555 0150',
       roleTier: opts.tier ?? 'RN',
-      password: 'e2e passphrase long enough',
+      password: E2E_PASSWORD,
       emailConsent: opts.emailConsent ?? true,
     },
   });
@@ -119,6 +120,32 @@ export async function newApplicant(
   const api = await apiAs(info, 'nurse', email);
   const me = await (await api.get('/api/nurse/me')).json();
   return { id: me.id, email, displayName, api };
+}
+
+/** The password every e2e applicant signs up with. */
+export const E2E_PASSWORD = 'e2e passphrase long enough';
+
+/**
+ * Enrols an authenticator for a nurse created through the test session hook
+ * (which skips MFA), by signing in for real. Returns the TOTP secret. The
+ * enrolment uses the PREVIOUS 30-second step, so a code for the current step
+ * is still unused afterwards (codes are never accepted twice).
+ */
+export async function enrolMfa(info: TestInfo, email: string): Promise<string> {
+  const ctx = await pwRequest.newContext({ baseURL: baseURL(info) });
+  const signIn = await ctx.post('/api/auth/nurse/sign-in', {
+    data: { email, password: E2E_PASSWORD },
+  });
+  expect(await signIn.json()).toEqual({ next: 'MFA_ENROL' });
+  const { secret } = (await (await ctx.post('/api/auth/nurse/mfa/enrol')).json()) as {
+    secret: string;
+  };
+  const verify = await ctx.post('/api/auth/nurse/mfa/verify', {
+    data: { code: totp(secret, new Date(Date.now() - 30_000)) },
+  });
+  expect(verify.status()).toBe(200);
+  await ctx.dispose();
+  return secret;
 }
 
 export async function uploadCredential(

@@ -11,6 +11,7 @@ import {
   evaluateClockIn,
   evaluateClockOut,
   fatigueWarnings,
+  checkRoleTier,
   findReliefShift,
   isAssignableStage,
   requiredChecklistItems,
@@ -146,7 +147,11 @@ export interface AssignResult {
 export async function assignShift(
   ctx: ServiceContext,
   shiftId: string,
-  input: { nurseId: string; acknowledgeFatigueWarning: boolean },
+  input: {
+    nurseId: string;
+    acknowledgeFatigueWarning: boolean;
+    tierOverrideReason?: string | undefined;
+  },
 ): Promise<AssignResult> {
   return ctx.repos.transaction(async () => {
     const { staffUserId } = requireStaff(ctx);
@@ -164,10 +169,16 @@ export async function assignShift(
     if (shift.endsAt.getTime() <= ctx.now().getTime()) {
       throw new BlockedError('shift has already ended');
     }
-    if (nurse.roleTier !== shift.roleTier) {
-      throw new BlockedError(
-        `shift needs a ${shift.roleTier}; ${nurse.displayName} is ${nurse.roleTier}`,
-      );
+    // Exact tier, or a Care Coordinator's recorded override to a HIGHER tier (never lower).
+    const tier = checkRoleTier(
+      shift.roleTier,
+      nurse.roleTier,
+      input.tierOverrideReason === undefined ? null : { reason: input.tierOverrideReason },
+    );
+    if (!tier.ok)
+      throw new BlockedError(`${nurse.displayName}: ${tier.message}`, { code: tier.code });
+    if (tier.overridden) {
+      requireCan(ctx, 'shift.assign.tierOverride', { coordinatorId: view.episode.coordinatorId });
     }
     if (currentAssignment(await ctx.repos.assignments.listByShift(shift.id))) {
       throw new ConflictError('shift already has a nurse assigned');
@@ -212,6 +223,7 @@ export async function assignShift(
       assignedAt: ctx.now(),
       releasedAt: null,
       releaseReason: null,
+      tierOverrideReason: tier.overridden ? tier.reason : null,
     });
     if (!(await ctx.repos.channels.getChannelForEpisode(shift.episodeId))) {
       await ctx.repos.channels.createChannel(shift.episodeId);
@@ -225,6 +237,15 @@ export async function assignShift(
         nurseId: nurse.id,
         fatigueWarnings: warnings.map((w) => w.kind),
         fatigueWarningAcknowledged: warnings.length > 0,
+        ...(tier.overridden
+          ? {
+              tierOverride: {
+                shiftTier: shift.roleTier,
+                nurseTier: nurse.roleTier,
+                reason: tier.reason,
+              },
+            }
+          : {}),
       },
     });
     return { shift: await staffShiftDto(ctx, shift), fatigueWarnings: warnings };

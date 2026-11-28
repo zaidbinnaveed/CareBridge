@@ -1,6 +1,10 @@
-import { onboarding } from '@carebridge/app';
+import { auth, loadSettings, onboarding } from '@carebridge/app';
+import { cookies } from 'next/headers';
 import { Badge, Card, PageHeader } from '@carebridge/ui';
 import { ProfileForm } from '@/components/nurse/profile-form';
+import { SecuritySettings } from '@/components/nurse/security-settings';
+import { DEVICE_COOKIE } from '@/server/principal';
+import { formatDate } from '@/lib/format';
 import { NURSE_STAGE, labelOf } from '@/lib/labels';
 import { nursePage } from '@/server/page';
 
@@ -13,6 +17,16 @@ export const metadata = { title: 'Profile | CareBridge Nurse' };
 export default async function ProfilePage() {
   const ctx = await nursePage();
   const me = await onboarding.getMe(ctx);
+  const tz = (await loadSettings(ctx.repos)).businessTimeZone;
+  const devices = (
+    await auth.listTrustedDevices(ctx, (await cookies()).get(DEVICE_COOKIE)?.value ?? null)
+  ).map((d) => ({
+    id: d.id,
+    label: d.label,
+    current: d.current,
+    lastUsed: formatDate(d.lastUsedAt, tz),
+    until: formatDate(d.expiresAt, tz),
+  }));
   const stage = labelOf(NURSE_STAGE, me.stage);
   return (
     <div className="space-y-4">
@@ -55,6 +69,7 @@ export default async function ProfilePage() {
         emailConsent={me.emailConsent}
         smsConsent={me.smsConsent}
       />
+      <SecuritySettings devices={devices} />
     </div>
   );
 }

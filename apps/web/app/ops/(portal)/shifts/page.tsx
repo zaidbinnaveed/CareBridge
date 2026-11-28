@@ -1,4 +1,5 @@
 import { shifts } from '@carebridge/app';
+import { ROLE_TIER_RANK, type NurseRoleTier } from '@carebridge/domain';
 import { Badge, Card, CardTitle, EmptyState, PageHeader, Stat } from '@carebridge/ui';
 import { NoAccess, readOrForbidden, staffSettings } from '@/components/staff/access';
 import { DocumentationButton } from '@/components/staff/documentation-button';
@@ -96,7 +97,18 @@ export default async function OpsShiftsPage() {
                     Date.parse(s.endsAt) > nowMs ? (
                       <ShiftAssign
                         shiftId={s.id}
-                        nurses={(nurses ?? []).filter((n) => n.roleTier === s.roleTier)}
+                        shiftTier={s.roleTier}
+                        // Exact tier first; a higher tier only with a recorded override (never lower).
+                        nurses={(nurses ?? [])
+                          .filter(
+                            (n) =>
+                              ROLE_TIER_RANK[n.roleTier as NurseRoleTier] >=
+                              ROLE_TIER_RANK[s.roleTier as NurseRoleTier],
+                          )
+                          .sort(
+                            (a, b) =>
+                              Number(a.roleTier !== s.roleTier) - Number(b.roleTier !== s.roleTier),
+                          )}
                       />
                     ) : null}
                     {canDoc && s.status === 'COMPLETED' && !s.documentationComplete ? (

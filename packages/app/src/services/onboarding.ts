@@ -26,6 +26,7 @@ import { audit } from '../audit.ts';
 import { loadSettings, type ServiceContext } from '../context.ts';
 import { BlockedError, ConflictError, NotFoundError, ValidationError } from '../errors.ts';
 import type { AgreementKind, NurseAgreementRow, NurseProfileRow } from '../records.ts';
+import { verifyStepUp } from '../auth/service.ts';
 import { requestEmailVerification } from './email-verification.ts';
 import { tryAutoAdvance } from './nurse-stage.ts';
 import { recomputePayoutHoldsForNurse } from './payouts.ts';
@@ -83,6 +84,14 @@ export async function updateMe(
   ctx: ServiceContext,
   input: UpdateMeInput,
 ): Promise<NurseProfileDto> {
+  // Owner decision 2026-11-28: an email change always needs a fresh MFA code,
+  // checked (and a wrong code recorded) before anything else changes.
+  const before = await requireNurse(ctx);
+  const current = await ctx.repos.portalAccounts.get(before.portalAccountId);
+  if (!current) throw new NotFoundError('account not found');
+  if (input.email !== undefined && input.email !== current.email.toLowerCase()) {
+    await verifyStepUp(ctx, 'portal', current.id, input.mfaCode, 'email.change');
+  }
   return ctx.repos.transaction(async () => {
     const nurse = await requireNurse(ctx);
     const account = await ctx.repos.portalAccounts.get(nurse.portalAccountId);

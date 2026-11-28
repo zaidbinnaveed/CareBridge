@@ -142,8 +142,15 @@ describe('N-4.2 / N-4.3 / N-4.4 / BR-8 clock out', () => {
 
 describe('N-4.4 relief shift', () => {
   const at = (h: number) => new Date(Date.UTC(2026, 11, 1, h));
-  const shift = (id: string, start: number, end: number, status = 'SCHEDULED') => ({
+  const shift = (
+    id: string,
+    start: number,
+    end: number,
+    status = 'SCHEDULED',
+    episodeId = 'episode-1',
+  ) => ({
     id,
+    episodeId,
     startsAt: at(start),
     endsAt: at(end),
     status,
@@ -161,5 +168,12 @@ describe('N-4.4 relief shift', () => {
     expect(findReliefShift(current, [current, shift('b', 11, 23)])?.id).toBe('b');
     expect(findReliefShift(current, [current, shift('b', 13, 23)])?.id).toBe('b');
     expect(findReliefShift(current, [current, shift('b', 13, 23)], 30)).toBeNull();
+  });
+  it('must be on the same episode: a shift on another episode is never the relief', () => {
+    const otherEpisode = shift('x', 12, 24, 'SCHEDULED', 'episode-2');
+    expect(findReliefShift(current, [current, otherEpisode])).toBeNull();
+    // Even when the other episode's shift is the closer match.
+    const sameEpisodeLater = shift('b', 13, 24);
+    expect(findReliefShift(current, [current, otherEpisode, sameEpisodeLater])?.id).toBe('b');
   });
 });

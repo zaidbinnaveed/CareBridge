@@ -99,6 +99,80 @@ describe('BR-1 and BR-6: creating and assigning shifts', () => {
   });
 });
 
+describe('Role tier: exact match, or a Care Coordinator override to a HIGHER tier (owner decision 2026-11-28)', () => {
+  async function shiftFor(h: ReturnType<typeof createHarness>, roleTier: 'RN' | 'LPN' | 'CNA') {
+    return shifts.createShift(h.staff('CARE_COORDINATOR'), {
+      episodeId: h.episodes()[0]!.id,
+      roleTier,
+      startsAt: iso(new Date(h.now.getTime() + HOUR)),
+      endsAt: iso(new Date(h.now.getTime() + 13 * HOUR)),
+      replacementRequired: false,
+    });
+  }
+  const assign = (
+    h: ReturnType<typeof createHarness>,
+    shiftId: string,
+    name: string,
+    reason?: string,
+  ) =>
+    shifts.assignShift(h.staff('CARE_COORDINATOR'), shiftId, {
+      nurseId: h.nurseByName(name)!.id,
+      acknowledgeFatigueWarning: false,
+      ...(reason === undefined ? {} : { tierOverrideReason: reason }),
+    });
+
+  it('an exact tier match is assigned with no override recorded', async () => {
+    const h = createHarness();
+    const shift = await shiftFor(h, 'LPN');
+    await h.audited(() => assign(h, shift.id, 'Ben'));
+    const a = h.store.t.assignments.all().find((x) => x.shiftId === shift.id)!;
+    expect(a.tierOverrideReason).toBeNull();
+  });
+
+  it('a higher tier without a reason is refused', async () => {
+    const h = createHarness();
+    const shift = await shiftFor(h, 'LPN');
+    await expect(assign(h, shift.id, 'Bella')).rejects.toMatchObject({
+      code: 'BLOCKED',
+      details: { code: 'TIER_MISMATCH' },
+    });
+    await expect(assign(h, shift.id, 'Bella', '   ')).rejects.toMatchObject({
+      code: 'BLOCKED',
+      details: { code: 'OVERRIDE_REASON_REQUIRED' },
+    });
+    expect(h.store.t.assignments.all().filter((x) => x.shiftId === shift.id)).toEqual([]);
+  });
+
+  it('a higher tier with a reason is assigned, the reason stored and audited', async () => {
+    const h = createHarness();
+    const shift = await shiftFor(h, 'CNA');
+    await h.audited(() => assign(h, shift.id, 'Bella', 'No CNA free; family agreed'));
+    const a = h.store.t.assignments.all().find((x) => x.shiftId === shift.id)!;
+    expect(a.tierOverrideReason).toBe('No CNA free; family agreed');
+    const entry = h.store.t.audit
+      .all()
+      .find((e) => e.action === 'shift.assigned' && e.entityId === a.id);
+    expect(entry?.after).toMatchObject({
+      tierOverride: { shiftTier: 'CNA', nurseTier: 'RN', reason: 'No CNA free; family agreed' },
+    });
+  });
+
+  it('a LOWER tier is never assigned, even with a reason', async () => {
+    const h = createHarness();
+    const rn = await shiftFor(h, 'RN');
+    for (const name of ['Ben', 'Bianca']) {
+      await expect(assign(h, rn.id, name, 'urgent cover')).rejects.toMatchObject({
+        code: 'BLOCKED',
+        details: { code: 'LOWER_TIER' },
+      });
+    }
+    const lpn = await shiftFor(h, 'LPN');
+    await expect(assign(h, lpn.id, 'Bianca', 'urgent cover')).rejects.toMatchObject({
+      details: { code: 'LOWER_TIER' },
+    });
+  });
+});
+
 describe('Acceptance 2 (N-3.1 to N-3.3): the nurse sees the shift with address and instructions, never clinical fields', () => {
   it('detail has the operational patient view only, and the address view is audited', async () => {
     const h = createHarness();

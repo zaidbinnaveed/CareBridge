@@ -1,6 +1,6 @@
 import { NotFoundError, auth } from '@carebridge/app';
 import { z } from 'zod';
-import { SESSION_MAX_AGE } from '@/server/auth-routes';
+import { TEST_SESSION_MAX_AGE } from '@/server/auth-routes';
 import { body, handle, json } from '@/server/http';
 import { SESSION_COOKIE, anonymousContext, setCookie } from '@/server/principal';
 import { requireTestMode } from '@/server/test-hooks';
@@ -16,6 +16,6 @@ export const POST = (request: Request) =>
     const token = await auth.issueTestSession(await anonymousContext(request), kind, input.email);
     if (!token) throw new NotFoundError('no such account');
     return json({ ok: true }, 200, {
-      'set-cookie': setCookie(request, SESSION_COOKIE[kind], token, SESSION_MAX_AGE),
+      'set-cookie': setCookie(request, SESSION_COOKIE[kind], token, TEST_SESSION_MAX_AGE),
     });
   });

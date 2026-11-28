@@ -18,7 +18,14 @@ import {
   registerPhase1Jobs,
   type InMemoryApp,
 } from '@carebridge/app';
-import { developmentSeedAuth } from './seed-auth';
+
+/**
+ * The development seed credentials are loaded only outside production (owner
+ * decision 2026-11-28): the module throws if it is ever loaded in production,
+ * so production must never import it. With NODE_ENV inlined at build time this
+ * branch is dropped from production bundles altogether.
+ */
+const seedAuthModule = process.env.NODE_ENV === 'production' ? null : await import('./seed-auth');
 
 const globalForApp = globalThis as unknown as { __carebridge?: InMemoryApp };
 
@@ -56,7 +63,7 @@ export function getApp(): InMemoryApp {
     globalForApp.__carebridge = createInMemoryApp({
       secretKey: secretKey(),
       appBaseUrl: appBaseUrl(),
-      seed: { auth: developmentSeedAuth(secretKey()) },
+      seed: { auth: seedAuthModule?.developmentSeedAuth(secretKey()) ?? null },
     });
   }
   return globalForApp.__carebridge;

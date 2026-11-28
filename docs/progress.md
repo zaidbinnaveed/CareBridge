@@ -422,7 +422,7 @@ Resolved: business time zone is `Asia/Karachi` (stored in SystemSetting); intens
 - **Report**: `docs/phase-1-report.md` maps every N-x, BR-x and acceptance criterion to its code,
   its tests and its status.
 
-## Open questions (Phase 1 run, please answer before or during Stage 6)
+## Open questions (Phase 1 run; 1 to 9 answered 2026-11-28, see the next section, except the country)
 
 1. **Country** (Pakistan vs US) is still open. The currency setting is unset, so payouts cannot
    be released until it is set (tests use `XTS`, the ISO code reserved for testing). The postal
@@ -465,6 +465,82 @@ Resolved: business time zone is `Asia/Karachi` (stored in SystemSetting); intens
     episode's coordinator. Who should own credential-impact Tasks?
 18. **Fake vendor pages** (e-signature signing page, rail settlement, documentation flag) exist
     only while fakes are active; they disappear in Phase 6 with real vendors.
+
+## Owner decisions (2026-11-28), implemented in commit "Phase 1: open-question decisions"
+
+1. **Country / currency: still open.** The instruction arrived with its placeholder unfilled
+   ("[WRITE PKR or USD HERE]"), so I did not guess. `money.currency` stays UNSET and payout
+   release keeps refusing until it is set. **Please reply PKR or USD**; it is a one-line change to
+   the SystemSetting default (it stays configurable either way).
+2. **Licences, auth module, `packages/app`: accepted.**
+   - `lightningcss` (MPL-2.0) is accepted for unmodified dependencies only. That rule is now in
+     `CLAUDE.md`.
+   - The in-house auth module stays. **Phase 6 go-live item: a security review of the auth module**
+     (see "Phase 6 go-live items" below).
+   - `packages/app` is documented in `CLAUDE.md` (stack table and package layout).
+3. **Sessions**
+   - **Staff portals:** 30 min idle and 12 h absolute, as before.
+   - **Nurse portal:** 14 h idle (`auth.nurseSessionIdleMinutes` = 840). The maximum lifetime is
+     `auth.nurseSessionAbsoluteHours` = 24. _Assumption:_ you set the idle time but not a maximum,
+     so I chose 24 h, which covers a 16 h shift plus margin. Please confirm.
+   - **Trusted device (nurse only, optional):** a "Remember this device for 30 days" checkbox on
+     the code step (`auth.trustedDeviceDays` = 30).
+     - New table `PortalTrustedDevice` (token stored as SHA-256) and an httpOnly cookie
+       `cb_nurse_device`.
+     - On that device the password is still required; only the code is skipped.
+     - Listed on the profile screen with a "Forget" button (`GET /api/nurse/devices`,
+       `POST /api/nurse/devices/:id/revoke`). Every add, use and revoke is audited.
+     - Staff can never trust a device (the request is refused).
+   - **Step-up MFA:** changing the email (`PATCH /api/nurse/me`) and changing the password (new
+     `POST /api/auth/{nurse|staff}/password`) always need a fresh code, even on a trusted device.
+     - A wrong code counts towards lockout and is audited, and codes cannot be replayed.
+     - A password change also needs the current password. It ends every other session and every
+       trusted device.
+   - **Payout details** are not stored anywhere in Phase 1: there is no bank or payout-destination
+     field, and the fake rail needs none. `verifyStepUp(..., 'payout.details.change')` is ready;
+     whatever endpoint first stores payout details (Phase 6, real rail) must call it.
+   - Cookie lifetimes now follow the server's session and device expiry instead of a fixed 12 h.
+4. **SMS MFA:** TOTP only in Phase 1. Logged as a later item (below).
+5. **Credential verification** by Clinical Exec and Ops Exec only: confirmed, unchanged.
+6. **Relief shift:** `findReliefShift` now ignores shifts on any other episode, even if one is
+   passed in. Test: `packages/domain/src/rules/geo-clock.test.ts`, "must be on the same episode".
+7. **Role tier**
+   - Domain rule `checkRoleTier` (`packages/domain/src/rules/shifts.ts`).
+     - An exact match passes.
+     - A HIGHER tier (RN > LPN > CNA) passes only with a non-blank reason.
+     - A LOWER tier is always refused, with or without a reason.
+   - Policy: new action `shift.assign.tierOverride`, Care Coordinator on assigned episodes only
+     (tested per role).
+   - The reason is stored on `ShiftAssignment.tierOverrideReason` and in the `shift.assigned`
+     audit entry.
+   - The assign screen offers higher-tier nurses after exact matches and asks for the reason.
+   - Tests: `rules/role-tier.test.ts`, policy rows, and four service tests in
+     `services/shifts.test.ts`.
+8. **Development credentials**
+   - `apps/web/server/dev-credentials.ts` throws when it is loaded with NODE_ENV other than
+     development or test, or with `ALLOW_REAL_PHI=true`, so any app that loads it refuses to start.
+   - `runtime.ts` imports it only outside production, so production never loads it.
+   - Tests: `apps/web/server/dev-credentials.test.ts`. A production import throws, and the
+     production runtime starts without it (seeded accounts have no password).
+   - The Playwright runner sets `NODE_ENV=test` for itself and `development` for `next dev`.
+
+Unit tests after this commit: 661 domain, 108 db, 16 integrations, 88 app, 34 web (907 in total).
+Playwright: 50/50 on desktop Chromium and mobile.
+
+- Fixed before commit: the profile form sent an empty `mfaCode`, so the email change stopped at a
+  bare schema error instead of the server's "enter a code" step-up prompt. It now omits an empty
+  code. The e2e locator for that field is scoped to "Contact details" because the new
+  Change password form uses the same label.
+- **Flaky under load:** in one full local run, AC-3, AC-4 and AC-5 missed 5 s assertion timeouts
+  while `next dev` compiled routes; they pass on rerun and serially. CI retries twice. If it
+  recurs, warm the routes before the suite or raise `expect.timeout` for those specs.
+
+### Phase 6 go-live items
+
+- Security review of the auth module (`packages/app/src/auth`: passwords, TOTP, sessions,
+  trusted devices, step-up, lockout, rate limits).
+- SMS as a second factor (N-1.1 "TOTP or SMS"), behind the SMS adapter, with consent.
+- Step-up MFA on the first endpoint that stores nurse payout details (real payout rail).
 
 ## Stage 6: what to install (waiting for your go-ahead)
 

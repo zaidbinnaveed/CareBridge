@@ -1,6 +1,6 @@
 /** Inputs for /api/nurse/* (N-1 to N-6). */
 import { z } from 'zod';
-import { email } from './auth.ts';
+import { email, newPassword, totpCode } from './auth.ts';
 import {
   MAX_UPLOAD_BYTES,
   credentialType,
@@ -27,8 +27,20 @@ export const updateMeSchema = z
     availability: z.array(availabilityWindow).max(28).optional(),
     emailConsent: z.boolean().optional(),
     smsConsent: z.boolean().optional(),
+    /** Owner decision 2026-11-28: changing the email always needs a fresh MFA code. */
+    mfaCode: totpCode.optional(),
   })
-  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'nothing to update' });
+  .refine(({ mfaCode: _code, ...fields }) => Object.values(fields).some((x) => x !== undefined), {
+    message: 'nothing to update',
+  });
+
+/** Owner decision 2026-11-28: the current password AND a fresh MFA code. */
+export const changePasswordSchema = z
+  .strictObject({ currentPassword: z.string().min(1).max(200), newPassword, code: totpCode })
+  .refine((v) => v.currentPassword !== v.newPassword, {
+    message: 'choose a different password',
+    path: ['newPassword'],
+  });
 
 const fileMeta = {
   mimeType: uploadMimeType,

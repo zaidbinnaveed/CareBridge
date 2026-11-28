@@ -28,5 +28,13 @@ export function accountKind(segment: string): AccountKind {
 
 /** Pending (password accepted, MFA not yet) cookies last 10 minutes. */
 export const PENDING_MAX_AGE = 10 * 60;
-/** The server enforces idle and absolute expiry; the cookie just never outlives 12 h. */
-export const SESSION_MAX_AGE = 12 * 60 * 60;
+/** Test-mode sessions (/api/test/session): the cookie lasts a day; the server still enforces expiry. */
+export const TEST_SESSION_MAX_AGE = 24 * 60 * 60;
+
+/**
+ * Cookie Max-Age for a session or trusted device: never beyond its expiry on
+ * the server (which also enforces idle time; see SystemSetting auth.*).
+ */
+export function maxAgeUntil(expiresAt: Date, now: Date): number {
+  return Math.max(0, Math.floor((expiresAt.getTime() - now.getTime()) / 1000));
+}

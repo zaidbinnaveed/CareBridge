@@ -3,8 +3,10 @@
  * Sign-in with mandatory MFA (N-1.1), shared by the nurse and staff portals:
  * 1. email + password, 2. first time: set up an authenticator app, 3. the
  * 6-digit code. Errors are announced to screen readers.
+ * Nurses may tick "remember this device" (owner decision 2026-11-28): later
+ * sign-ins on it still need the password but skip the code.
  */
-import { Alert, Button, Field, Input } from '@carebridge/ui';
+import { Alert, Button, Checkbox, Field, Input } from '@carebridge/ui';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { api, type ApiError } from '@/lib/api';
@@ -23,12 +25,19 @@ export function SignInForm({ kind, home }: { kind: 'nurse' | 'staff'; home: stri
     const form = new FormData(e.currentTarget);
     setBusy(true);
     setError(null);
-    const r = await api<{ next: 'MFA_ENROL' | 'MFA_VERIFY' }>(`/api/auth/${kind}/sign-in`, {
-      body: { email: form.get('email'), password: form.get('password') },
-    });
+    const r = await api<{ next: 'MFA_ENROL' | 'MFA_VERIFY' | 'SIGNED_IN' }>(
+      `/api/auth/${kind}/sign-in`,
+      { body: { email: form.get('email'), password: form.get('password') } },
+    );
     if (!r.ok) {
       setBusy(false);
       setError(r.error);
+      return;
+    }
+    if (r.data.next === 'SIGNED_IN') {
+      // A trusted device: the password was enough.
+      router.replace(home);
+      router.refresh();
       return;
     }
     if (r.data.next === 'MFA_ENROL') {
@@ -51,7 +60,10 @@ export function SignInForm({ kind, home }: { kind: 'nurse' | 'staff'; home: stri
     setBusy(true);
     setError(null);
     const r = await api(`/api/auth/${kind}/mfa/verify`, {
-      body: { code: String(form.get('code')).trim() },
+      body: {
+        code: String(form.get('code')).trim(),
+        ...(kind === 'nurse' ? { rememberDevice: form.get('rememberDevice') === 'on' } : {}),
+      },
     });
     setBusy(false);
     if (!r.ok) {
@@ -123,6 +135,12 @@ export function SignInForm({ kind, home }: { kind: 'nurse' | 'staff'; home: stri
               autoFocus
             />
           </Field>
+          {kind === 'nurse' ? (
+            <Checkbox
+              name="rememberDevice"
+              label="Remember this device for 30 days (only on your own phone)"
+            />
+          ) : null}
           <Button type="submit" block busy={busy}>
             Sign in
           </Button>

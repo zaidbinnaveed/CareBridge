@@ -99,6 +99,25 @@ export interface SessionRow {
   readonly userAgent: string | null;
 }
 
+/**
+ * Nurse portal only (owner decision 2026-11-28): a device on which MFA is
+ * remembered for `auth.trustedDeviceDays`. The password is still required;
+ * only the code step is skipped. Revocable by the nurse; all of an account's
+ * devices are revoked when its password changes.
+ */
+export interface TrustedDeviceRow {
+  readonly id: string;
+  readonly accountId: string;
+  /** SHA-256 of the device cookie token; the token itself is never stored. */
+  readonly tokenHash: string;
+  /** Browser description shown to the nurse (user agent, truncated). */
+  readonly label: string;
+  readonly createdAt: Date;
+  readonly lastUsedAt: Date;
+  readonly expiresAt: Date;
+  readonly revokedAt: Date | null;
+}
+
 export interface EmailVerificationRow {
   readonly id: string;
   readonly portalAccountId: string;
@@ -289,6 +308,8 @@ export interface ShiftAssignmentRow extends Timestamps {
   readonly assignedAt: Date;
   readonly releasedAt: Date | null;
   readonly releaseReason: string | null;
+  /** Set when a Care Coordinator assigned a higher-tier nurse than the shift needs. */
+  readonly tierOverrideReason: string | null;
 }
 
 export interface ClockEventRow {

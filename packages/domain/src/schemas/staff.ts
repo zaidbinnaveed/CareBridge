@@ -34,6 +34,11 @@ export const assignShiftSchema = z.strictObject({
   nurseId: z.uuid(),
   /** BR-13 is a soft warning: staff re-submit with this set after seeing it. */
   acknowledgeFatigueWarning: z.boolean().default(false),
+  /**
+   * Owner decision 2026-11-28: a Care Coordinator may assign a HIGHER-tier
+   * nurse than the shift needs, with this reason (audited). Never a lower tier.
+   */
+  tierOverrideReason: reason.optional(),
 });
 
 export const approvalDecisionSchema = z.strictObject({
