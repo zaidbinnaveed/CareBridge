@@ -23,6 +23,11 @@ export default defineConfig({
     command: `node scripts/serve.ts dev --port ${PORT}`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
-    env: { ALLOW_REAL_PHI: 'false' },
+    env: {
+      ALLOW_REAL_PHI: 'false',
+      CAREBRIDGE_TEST_MODE: '1',
+      CAREBRIDGE_AUTH_PER_IP_LIMIT: '5000',
+      APP_BASE_URL: `http://localhost:${PORT}`,
+    },
   },
 });

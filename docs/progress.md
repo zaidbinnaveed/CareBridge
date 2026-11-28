@@ -270,9 +270,9 @@ Resolved: business time zone is `Asia/Karachi` (stored in SystemSetting); intens
 
 ### Packages added in this run
 
-| Package | Version | Licence | Why | Install scripts |
-| --- | --- | --- | --- | --- |
-| zod | 4.6.7 | MIT | Shared input schemas (approved by the owner) | none |
+| Package | Version | Licence | Why                                          | Install scripts |
+| ------- | ------- | ------- | -------------------------------------------- | --------------- |
+| zod     | 4.6.7   | MIT     | Shared input schemas (approved by the owner) | none            |
 
 ### Stage 1: repositories, services, API (in-memory, no database)
 
@@ -308,3 +308,42 @@ Resolved: business time zone is `Asia/Karachi` (stored in SystemSetting); intens
   `dev`, `build`, `start` and the Playwright web server use it; `next.config.ts` keeps its check as
   a second line of defence. `serve.test.ts` proves the port never opens.
 - Stage 1 used a development-only fake session cookie; Stage 2 replaces it with real auth.
+
+### Stage 2: real auth (M2), in-memory
+
+- **No new packages.** Passwords use scrypt (N=2^17, r=8, p=1) and TOTP uses HMAC-SHA1, both from
+  `node:crypto`; MFA secrets are AES-256-GCM encrypted at rest. TOTP is checked against the RFC
+  6238 test vectors.
+- **Auth.js swapped for a small in-house module** (`packages/app/src/auth`). Auth.js v5 is still a
+  beta and its credentials provider does not support database sessions with a second factor;
+  the plan allows swaps with a note. Logged as an open question.
+- **Separate staff and portal accounts and sessions**: `StaffSession` / `PortalSession` tables,
+  cookies `cb_staff` / `cb_nurse` (httpOnly, SameSite=Lax, Secure in production or over https),
+  opaque 256-bit tokens stored only as SHA-256. A staff token is never a nurse session.
+- **MFA is mandatory**: a correct password yields only a 10-minute pending session; the TOTP code
+  (enrolled on first sign-in) replaces it with a NEW full session (no fixation). Codes cannot be
+  replayed.
+- **Lockout and rate limits**: 5 failed attempts (password or code) lock the account for 15
+  minutes (SystemSetting `auth.*`); 30 attempts per IP and 10 per email per 15 minutes. Failed
+  attempts are committed before the error is returned (a bug the tests caught: the rollback was
+  erasing the failure counter). Unknown emails and wrong passwords get the same answer and the
+  same work.
+- **Sessions**: 30 minutes idle, 12 hours absolute (SystemSetting).
+- **Sign-up** (`/api/auth/sign-up`) creates the account, the Applied nurse and four empty
+  credentials, and emails a verification link; signing in waits for verification. An already
+  registered email gets the same answer and nothing is created.
+- **Email change** (N-1.3) is held as `pendingEmail` until the emailed link is used; verifying a
+  change revokes the account's other sessions.
+- **Writes from another origin** answer 403 (on top of SameSite).
+- **The dev fake session is gone.** Test mode (`CAREBRIDGE_TEST_MODE=1`, refused in production and
+  with real PHI) adds `/api/test/session`, `/api/test/outbox` and `/api/test/settings` for
+  automated tests only; outside test mode they answer 404.
+- **Development seed credentials** (fictional data only): every seeded account uses the password
+  and TOTP secret in `apps/web/server/dev-credentials.ts`.
+- **Schema**: auth columns on `StaffUser` / `PortalAccount`, consent flags on `PortalAccount`, and
+  the `StaffSession`, `PortalSession` and `EmailVerificationToken` tables.
+- **Authorization tests on every endpoint** (`apps/web/api-tests/authorization.test.ts`): the
+  route table is checked against the files on disk; nurse B gets 404 (and none of nurse A's ids,
+  names, email or address) on every endpoint that targets nurse A's records; own-scope endpoints
+  return only B's data; every nurse endpoint refuses anonymous and staff sessions and every staff
+  endpoint refuses anonymous and nurse sessions.

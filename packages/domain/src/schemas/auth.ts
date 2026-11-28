@@ -18,6 +18,9 @@ export const nurseSignUpSchema = z.strictObject({
   phone,
   roleTier,
   password: newPassword,
+  /** Privacy boundary #7: recorded consent for alert emails / SMS. */
+  emailConsent: z.boolean().default(false),
+  smsConsent: z.boolean().default(false),
 });
 
 export type SignInInput = z.infer<typeof signInSchema>;

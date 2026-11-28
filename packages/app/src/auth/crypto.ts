@@ -14,6 +14,7 @@ import {
   createHash,
   randomBytes,
   scrypt,
+  scryptSync,
   timingSafeEqual,
 } from 'node:crypto';
 
@@ -35,6 +36,25 @@ function scryptAsync(password: string, salt: Buffer, params = SCRYPT): Promise<B
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
   const key = await scryptAsync(password, salt);
+  return [
+    'scrypt',
+    SCRYPT.N,
+    SCRYPT.r,
+    SCRYPT.p,
+    salt.toString('base64url'),
+    key.toString('base64url'),
+  ].join('$');
+}
+
+/** Synchronous variant, used once at start-up to hash the development seed password. */
+export function hashPasswordSync(password: string): string {
+  const salt = randomBytes(16);
+  const key = scryptSync(password.normalize('NFKC'), salt, SCRYPT.keyLen, {
+    N: SCRYPT.N,
+    r: SCRYPT.r,
+    p: SCRYPT.p,
+    maxmem: SCRYPT.maxmem,
+  });
   return [
     'scrypt',
     SCRYPT.N,

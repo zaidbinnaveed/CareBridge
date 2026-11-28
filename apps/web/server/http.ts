@@ -18,10 +18,9 @@ export function requestMeta(request: Request): RequestMeta {
 }
 
 export function json(data: unknown, status = 200, headers: HeadersInit = {}): Response {
-  return Response.json(data, {
-    status,
-    headers: { 'cache-control': 'no-store', ...headers },
-  });
+  const h = new Headers(headers);
+  if (!h.has('cache-control')) h.set('cache-control', 'no-store');
+  return Response.json(data, { status, headers: h });
 }
 
 export function errorResponse(error: unknown): Response {

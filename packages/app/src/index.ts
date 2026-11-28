@@ -15,6 +15,10 @@ export {
   seedMemoryStore,
   type SeedAuth,
 } from './memory/seed.ts';
+export * as auth from './auth/service.ts';
+export { createAuthLimits, type AccountKind, type AuthLimits } from './auth/service.ts';
+export { encryptSecret, hashPasswordSync } from './auth/crypto.ts';
+export { totpCode } from './auth/totp.ts';
 export * as auditLog from './services/audit-log.ts';
 export * as channel from './services/channel.ts';
 export * as credentialExpiry from './services/credential-expiry.ts';

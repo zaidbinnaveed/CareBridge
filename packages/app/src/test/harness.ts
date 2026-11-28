@@ -13,6 +13,7 @@ import {
   type ServiceContext,
 } from '../context.ts';
 import type { Repositories } from '../repositories.ts';
+import { encryptSecret, hashPasswordSync } from '../auth/crypto.ts';
 
 export const PDF = new TextEncoder().encode('%PDF-1.4\n% test document\n');
 export const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -23,14 +24,29 @@ export const FAR_A = { lat: 40.7596, lng: -73.9972, accuracyM: 8 };
 
 const WRITE = /^(insert|update|replace|create|revoke|upsert)/;
 
-export function createHarness(start = new Date('2026-12-01T03:00:00Z')) {
+/** Development seed credentials used when a test asks for `auth: true`. */
+export const DEV_PASSWORD = 'correct horse battery staple';
+export const DEV_TOTP_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+const SECRET_KEY = new Uint8Array(32).fill(7);
+let seedAuth: { passwordHash: string; mfaSecretEnc: string } | null = null;
+
+export function createHarness(
+  start = new Date('2026-12-01T03:00:00Z'),
+  options: { auth?: boolean } = {},
+) {
   let now = start;
   const clock = () => now;
+  if (options.auth && !seedAuth) {
+    seedAuth = {
+      passwordHash: hashPasswordSync(DEV_PASSWORD),
+      mfaSecretEnc: encryptSecret(DEV_TOTP_SECRET, SECRET_KEY),
+    };
+  }
   const app = createInMemoryApp({
     now: clock,
     appBaseUrl: 'http://app.test',
-    secretKey: new Uint8Array(32).fill(7),
-    seed: { auth: null },
+    secretKey: SECRET_KEY,
+    seed: { auth: options.auth ? seedAuth : null },
   });
 
   // Audit probe: count writes and audit appends made through the repositories.

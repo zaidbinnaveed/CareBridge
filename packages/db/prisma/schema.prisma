@@ -341,15 +341,22 @@ model StaffUser {
   firstName    String
   lastName     String
   status       AccountStatus @default(INVITED)
-  // Auth.js credentials and MFA (M2). Hash only, never the password.
+  // Password + TOTP MFA (M2). scrypt hash only, never the password.
   passwordHash String?
+  /// AES-256-GCM encrypted TOTP secret.
+  mfaSecretEnc String?
   mfaEnabledAt DateTime?     @db.Timestamptz(3)
+  /// Last accepted TOTP step: a code is never accepted twice.
+  mfaLastStep  Int?
+  failedLoginCount Int       @default(0)
+  lockedUntil  DateTime?     @db.Timestamptz(3)
   lastLoginAt  DateTime?     @db.Timestamptz(3)
   createdAt    DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
   deletedAt    DateTime?     @db.Timestamptz(3)
 
   roles                  StaffUserRole[]
+  sessions               StaffSession[]
   coordinatedEpisodes    Episode[]             @relation("EpisodeCoordinator")
   assignedLeads          Lead[]                @relation("LeadAssignee")
   verifiedCredentials    Credential[]          @relation("CredentialVerifier")
@@ -398,16 +405,29 @@ model PortalAccount {
   type            PortalAccountType
   email           String            @unique
   emailVerifiedAt DateTime?         @db.Timestamptz(3)
+  /// N-1.3: a new email waits here until verified.
+  pendingEmail    String?
   phone           String?
   status          AccountStatus     @default(INVITED)
   passwordHash    String?
+  mfaSecretEnc    String?
   mfaEnabledAt    DateTime?         @db.Timestamptz(3)
+  mfaLastStep     Int?
+  failedLoginCount Int              @default(0)
+  lockedUntil     DateTime?         @db.Timestamptz(3)
   lastLoginAt     DateTime?         @db.Timestamptz(3)
+  /// Privacy boundary #7: alerts by email / SMS only with recorded consent.
+  emailConsent    Boolean           @default(false)
+  emailConsentAt  DateTime?         @db.Timestamptz(3)
+  smsConsent      Boolean           @default(false)
+  smsConsentAt    DateTime?         @db.Timestamptz(3)
   createdAt       DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime          @updatedAt @db.Timestamptz(3)
   deletedAt       DateTime?         @db.Timestamptz(3)
 
   nurseProfile       NurseProfile?
+  sessions           PortalSession[]
+  emailVerifications EmailVerificationToken[]
   familyPayerContact FamilyPayerContact?
   partnerContact     PartnerContact?
   channelMessages    ChannelMessage[]    @relation("ChannelMessagePortalAuthor")
@@ -416,6 +436,57 @@ model PortalAccount {
 // ---------------------------------------------------------------------------
 // Household
 // ---------------------------------------------------------------------------
+
+/// Staff and portal sessions live in separate tables (separate login models).
+/// Only the SHA-256 of the cookie token is stored.
+model StaffSession {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  tokenHash     String    @unique
+  accountId     String    @db.Uuid
+  mfaVerifiedAt DateTime? @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  lastSeenAt    DateTime  @db.Timestamptz(3)
+  expiresAt     DateTime  @db.Timestamptz(3)
+  revokedAt     DateTime? @db.Timestamptz(3)
+  ipAddress     String?
+  userAgent     String?
+
+  account StaffUser @relation(fields: [accountId], references: [id])
+
+  @@index([accountId])
+}
+
+model PortalSession {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  tokenHash     String    @unique
+  accountId     String    @db.Uuid
+  mfaVerifiedAt DateTime? @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  lastSeenAt    DateTime  @db.Timestamptz(3)
+  expiresAt     DateTime  @db.Timestamptz(3)
+  revokedAt     DateTime? @db.Timestamptz(3)
+  ipAddress     String?
+  userAgent     String?
+
+  account PortalAccount @relation(fields: [accountId], references: [id])
+
+  @@index([accountId])
+}
+
+/// Single-use email verification link (sign-up and N-1.3 email change).
+model EmailVerificationToken {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  portalAccountId String    @db.Uuid
+  email           String
+  tokenHash       String    @unique
+  expiresAt       DateTime  @db.Timestamptz(3)
+  usedAt          DateTime? @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+
+  portalAccount PortalAccount @relation(fields: [portalAccountId], references: [id])
+
+  @@index([portalAccountId])
+}
 
 model Household {
   id               String    @id @default(uuid(7)) @db.Uuid
