@@ -70,6 +70,7 @@ const IN_SCOPE: { [A in Action]: ActionResources[A] } = {
   'channel.view': { coordinatorId: 'cc-1' },
   'channel.post': { coordinatorId: 'cc-1' },
   'fakeVendor.control': {},
+  'job.run': {},
 };
 
 /** false = denied; true = allowed; a ViewLevel = allowed at that level; 'DUAL' = needs dual approval. */
@@ -295,6 +296,11 @@ const TABLE: { row: string; action: Action; expect: Record<ActorName, Expect> }[
     expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES, 'Care Coord.': YES }),
   },
   {
+    row: 'Staff: run background jobs now',
+    action: 'job.run',
+    expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES }),
+  },
+  {
     row: 'Staff: fake vendor controls (Phase 1 only)',
     action: 'fakeVendor.control',
     expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES, 'Care Coord.': YES }),
@@ -374,6 +380,7 @@ describe('Billing and Auditor (owner decision 2026-11-27)', () => {
       'fakeVendor.control',
       'task.work',
       'pay.rate.set',
+      'job.run',
     ];
     for (const action of writes) {
       expect(can(auditor, action, IN_SCOPE[action] as never), action).toBe(false);

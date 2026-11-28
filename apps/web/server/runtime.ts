@@ -12,7 +12,12 @@
  *                          clock header. Refused in production and with real PHI.
  */
 import { assertPhiStartupGate } from '@carebridge/domain';
-import { createInMemoryApp, type InMemoryApp } from '@carebridge/app';
+import {
+  InMemoryJobScheduler,
+  createInMemoryApp,
+  registerPhase1Jobs,
+  type InMemoryApp,
+} from '@carebridge/app';
 import { developmentSeedAuth } from './seed-auth';
 
 const globalForApp = globalThis as unknown as { __carebridge?: InMemoryApp };
@@ -57,8 +62,18 @@ export function getApp(): InMemoryApp {
   return globalForApp.__carebridge;
 }
 
-/** Test mode only: start again from a fresh seed. */
-export function resetApp(): InMemoryApp {
-  delete globalForApp.__carebridge;
-  return getApp();
+const globalForJobs = globalThis as unknown as { __carebridgeJobs?: InMemoryJobScheduler };
+
+/**
+ * The process-wide job scheduler (pg-boss replaces it in Stage 6). Timers
+ * start from instrumentation.ts, except in test mode, where the e2e suite
+ * runs jobs explicitly (time-travelled) through /api/test/jobs.
+ */
+export function getScheduler(): InMemoryJobScheduler {
+  if (!globalForJobs.__carebridgeJobs) {
+    const scheduler = new InMemoryJobScheduler(getApp().deps);
+    registerPhase1Jobs(scheduler);
+    globalForJobs.__carebridgeJobs = scheduler;
+  }
+  return globalForJobs.__carebridgeJobs;
 }

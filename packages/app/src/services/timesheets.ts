@@ -420,3 +420,18 @@ export async function setFakeDocumentationFlag(
   );
   return syncDocumentationFlag(ctx, shiftId);
 }
+
+/** documentation-sync job: pull the flag for every shift whose timesheet still waits on it. */
+export async function syncPendingDocumentation(ctx: ServiceContext) {
+  const waiting = await ctx.repos.timesheets.list({
+    status: ['SUBMITTED', 'IN_REVIEW', 'EXCEPTION', 'HELD_FOR_DOCUMENTATION'],
+  });
+  let completed = 0;
+  for (const t of waiting) {
+    const shift = await ctx.repos.shifts.get(t.shiftId);
+    if (!shift || shift.documentationComplete) continue;
+    const r = await syncDocumentationFlag(ctx, shift.id);
+    if (r.documentationComplete) completed++;
+  }
+  return { checked: waiting.length, completed };
+}

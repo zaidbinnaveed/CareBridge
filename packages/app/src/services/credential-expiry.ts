@@ -26,6 +26,8 @@ export interface CredentialReviewSummary {
 
 export async function runCredentialExpiryReview(
   ctx: ServiceContext,
+  /** Tests only: limit the run to some nurses (time travel must not disturb others). */
+  options: { readonly nurseIds?: readonly string[] } = {},
 ): Promise<CredentialReviewSummary> {
   const settings = await loadSettings(ctx.repos);
   const now = ctx.now();
@@ -38,6 +40,7 @@ export async function runCredentialExpiryReview(
 
   for (const nurse of await ctx.repos.nurses.list()) {
     if (nurse.deletedAt) continue;
+    if (options.nurseIds && !options.nurseIds.includes(nurse.id)) continue;
     // One transaction per nurse: a failure for one nurse never blocks the others.
     await ctx.repos.transaction(async () => {
       const creds = await ctx.repos.credentials.listByNurse(nurse.id);

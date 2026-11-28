@@ -12,6 +12,7 @@ export const STAFF_NAV: Record<StaffPortal, { href: string; label: string }[]> =
     { href: '/admin', label: 'Nurses' },
     { href: '/admin/timesheets', label: 'Timesheet approvals' },
     { href: '/admin/payouts', label: 'Payouts' },
+    { href: '/admin/jobs', label: 'Jobs' },
     { href: '/admin/audit', label: 'Audit log' },
   ],
   ops: [

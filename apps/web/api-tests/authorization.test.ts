@@ -336,6 +336,8 @@ function staffEndpoints(): Endpoint[] {
       body: { body: 'x' },
     },
     { route: 'staff/audit', method: 'GET' },
+    { route: 'staff/jobs', method: 'GET' },
+    { route: 'staff/jobs/[name]/run', method: 'POST', params: { name: 'payout-rail-sync' } },
   ];
 }
 

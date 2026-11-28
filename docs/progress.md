@@ -375,3 +375,28 @@ Resolved: business time zone is `Asia/Karachi` (stored in SystemSetting); intens
   geolocation-exception review; the fake documentation-complete toggle; payout runs (prepare,
   release, fake rail settlement) with the currency-unset warning; tasks; audit log (Auditor).
 - Times are always shown in the episode or business time zone, never the browser's.
+
+### Stage 4: background jobs and documents
+
+- **`JobScheduler` interface** (`packages/app/src/jobs/scheduler.ts`) with an in-memory
+  implementation (process timers). pg-boss comes in Stage 6 behind the same interface; `toCron`
+  already maps each schedule to a cron expression.
+- **Schedules are in the business time zone** read from SystemSetting (tested across a DST
+  change). Each run is a SYSTEM principal named after the job, never overlaps itself, records its
+  outcome and is audited (`job.run`). `runNow` takes an explicit "now" for time travel.
+- **Jobs**
+  - `credential-expiry`, daily 00:15: status ageing, 60/30/14-day alerts once per credential per
+    threshold (in the portal always, by email only with consent), automatic Bench Hold on expiry,
+    release of future assignments, credential-impact and re-staffing Tasks (BR-3, BR-4, BR-14).
+  - `payout-run`, Mondays 06:00: prepares the payout run for the Monday to Sunday week that just
+    ended. Releasing money stays an executive action.
+  - `payout-rail-sync` and `documentation-sync`, every 15 minutes: settlement results (Paid +
+    remittance PDF) and documentation-complete flags (BR-11).
+- Timers start from `apps/web/instrumentation.ts` (once per server, before requests), except in
+  test mode where the e2e suite runs jobs explicitly through `/api/test/jobs/:name/run`
+  (time-travelled, optionally limited to given nurses so other tests are not disturbed).
+- **Admin Jobs page** (`/admin/jobs`): schedules, next runs, recent outcomes and "Run now"
+  (Clinical Exec / Ops Exec, new policy action `job.run`).
+- **Remittance PDF**: generated when the rail reports a payout Paid (pure-TypeScript PDF writer,
+  no dependency), stored in private file storage, downloadable only by the nurse it belongs to
+  (`/api/nurse/payouts/:id/remittance.pdf`, audited).

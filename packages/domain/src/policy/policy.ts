@@ -108,6 +108,8 @@ export interface ActionResources {
   'channel.post': { readonly coordinatorId: string | null };
   /** Phase 1 only: flip the fake vendors' states (never exists with real vendors). */
   'fakeVendor.control': Record<string, never>;
+  /** See background job runs and trigger one now. */
+  'job.run': Record<string, never>;
 }
 
 export type Action = keyof ActionResources;
@@ -147,6 +149,7 @@ export const ACTIONS = [
   'channel.view',
   'channel.post',
   'fakeVendor.control',
+  'job.run',
 ] as const satisfies readonly Action[];
 
 /** How much of a record the actor may see, where the table distinguishes levels. */
@@ -417,6 +420,7 @@ const RULES: Rules = {
     }),
   'fakeVendor.control': (a, r) =>
     staff(a, r, { CLINICAL_EXEC: always(), OPS_EXEC: always(), CARE_COORDINATOR: always() }),
+  'job.run': (a, r) => staff(a, r, { CLINICAL_EXEC: always(), OPS_EXEC: always() }),
 };
 
 // ---------------------------------------------------------------------------
