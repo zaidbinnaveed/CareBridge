@@ -307,6 +307,7 @@ export async function reviewCredential(
         entityId: credential.id,
         before,
         after: {
+          nurseId,
           status: after.status,
           verifiedAt: after.verifiedAt,
           expiresOn: localOf(expiresOn),
@@ -327,7 +328,7 @@ export async function reviewCredential(
         entityType: 'Credential',
         entityId: credential.id,
         before,
-        after: { status: after.status, rejectionReason: after.rejectionReason },
+        after: { nurseId, status: after.status, rejectionReason: after.rejectionReason },
       });
     }
     return { stage: await tryAutoAdvance(ctx, nurseId) };
@@ -416,7 +417,7 @@ export async function syncEnvelope(ctx: ServiceContext, envelopeId: string): Pro
       entityType: row.kind === 'CONTRACTOR' ? 'ContractorAgreement' : 'PrivacyAcknowledgement',
       entityId: row.id,
       before: { status: row.status },
-      after: { status: updated.status, signedAt: updated.signedAt },
+      after: { nurseId: row.nurseId, status: updated.status, signedAt: updated.signedAt },
     });
     if (updated.status === 'SIGNED') await tryAutoAdvance(ctx, row.nurseId);
   });

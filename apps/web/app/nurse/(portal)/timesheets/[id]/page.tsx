@@ -70,7 +70,11 @@ export default async function TimesheetPage({ params }: { params: Promise<{ id: 
           canSubmit={t.status === 'DRAFT' || t.status === 'EXCEPTION'}
         />
       ) : (
-        <p className="text-muted">This timesheet is locked: an approver has started on it.</p>
+        <Alert tone={t.status === 'SUBMITTED' ? 'success' : 'info'}>
+          {t.status === 'SUBMITTED'
+            ? 'Submitted for approval. You can edit it again only if it is returned to you.'
+            : 'This timesheet is locked: an approver has started on it.'}
+        </Alert>
       )}
       <section aria-labelledby="approvals-heading" className="space-y-2">
         <h2 id="approvals-heading" className="text-lg font-semibold">

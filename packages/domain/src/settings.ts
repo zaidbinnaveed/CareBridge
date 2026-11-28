@@ -12,6 +12,8 @@ export interface SystemSettings {
   readonly businessTimeZone: string;
   readonly geofenceRadiusM: number;
   readonly clockWindowBeforeStartMin: number;
+  /** N-4.4: the relief shift starts within this many minutes of the shift's end. */
+  readonly handoverWindowMin: number;
   readonly timesheetVarianceToleranceMin: number;
   readonly fatigueConsecutiveLongDays: number;
   readonly fatigueSameNurseStreakDays: number;
@@ -76,6 +78,13 @@ export const SYSTEM_SETTING_SPECS = {
     description: 'Clock-in opens this many minutes before shift start (N-4.1)',
     defaultValue: 15,
     isValid: (v: unknown) => Number.isInteger(v) && (v as number) >= 0,
+  },
+  'clock.handoverWindowMin': {
+    field: 'handoverWindowMin',
+    description:
+      'Relief shift for a replacement-required shift starts within this many minutes of its end (N-4.4)',
+    defaultValue: 60,
+    isValid: positiveInt,
   },
   'timesheet.varianceToleranceMin': {
     field: 'timesheetVarianceToleranceMin',

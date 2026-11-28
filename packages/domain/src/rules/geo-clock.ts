@@ -141,9 +141,11 @@ export function evaluateClockOut(
 }
 
 /**
- * N-4.4: the relief shift for a replacement-required shift is the next
- * non-cancelled shift on the same episode, starting after this one starts and
- * no later than this one ends (back-to-back or overlapping cover).
+ * N-4.4: the relief shift for a replacement-required shift is the
+ * non-cancelled shift on the same episode whose start is closest to this
+ * shift's END, within the handover window (SystemSetting
+ * `clock.handoverWindowMin`, default 60 min) either side. Other overlapping
+ * shifts on the episode are not the relief.
  */
 export function findReliefShift<
   S extends {
@@ -152,15 +154,20 @@ export function findReliefShift<
     readonly endsAt: Date;
     readonly status: string;
   },
->(current: S, episodeShifts: readonly S[]): S | null {
+>(current: S, episodeShifts: readonly S[], handoverWindowMin = 60): S | null {
+  const end = current.endsAt.getTime();
+  const window = handoverWindowMin * 60_000;
   const candidates = episodeShifts
     .filter(
       (s) =>
         s.id !== current.id &&
         s.status !== 'CANCELLED' &&
-        s.startsAt.getTime() > current.startsAt.getTime() &&
-        s.startsAt.getTime() <= current.endsAt.getTime(),
+        Math.abs(s.startsAt.getTime() - end) <= window,
     )
-    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+    .sort(
+      (a, b) =>
+        Math.abs(a.startsAt.getTime() - end) - Math.abs(b.startsAt.getTime() - end) ||
+        a.startsAt.getTime() - b.startsAt.getTime(),
+    );
   return candidates[0] ?? null;
 }

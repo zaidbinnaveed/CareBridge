@@ -18,6 +18,7 @@ describe('system settings', () => {
       businessTimeZone: 'Asia/Karachi',
       geofenceRadiusM: 150,
       clockWindowBeforeStartMin: 15,
+      handoverWindowMin: 60,
       timesheetVarianceToleranceMin: 15,
       fatigueConsecutiveLongDays: 3,
       fatigueSameNurseStreakDays: 7,

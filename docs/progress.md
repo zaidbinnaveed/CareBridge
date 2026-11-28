@@ -400,3 +400,83 @@ Resolved: business time zone is `Asia/Karachi` (stored in SystemSetting); intens
 - **Remittance PDF**: generated when the rail reports a payout Paid (pure-TypeScript PDF writer,
   no dependency), stored in private file storage, downloadable only by the nurse it belongs to
   (`/api/nurse/payouts/:id/remittance.pdf`, audited).
+
+### Stage 5: proof
+
+- **Playwright**: 24 tests, each run on desktop Chrome and Pixel 7 (48 runs), all passing, twice
+  in a row with no flaky results. Every acceptance criterion has its own test named `AC-1` to
+  `AC-9`, driven through the screens where the criterion is about a person (sign-up, uploads,
+  verification, signing, assignment, clock, approvals, payouts). Requirement tests cover the
+  channel warning (N-3.4/N-3.5), profile and email re-verification (N-1.2 to N-1.4), the calendar
+  (N-3.1), keyboard-only sign-in, 380 px layout, dark mode and PWA installability.
+- Every test builds its own nurses through the real endpoints, so the two viewports run in
+  parallel without sharing state. Time travel uses the test-mode clock header (signed-in work
+  only; sessions always use the real clock) and the test job runner.
+- **Bugs the suite caught and fixed in this stage**
+  - The relief-shift rule picked any shift starting during the current one (for example another
+    nurse's overlapping shift). It is now the shift whose start is closest to the current shift's
+    end, within `clock.handoverWindowMin` (new SystemSetting, default 60 min).
+  - The sign-in form reused the password input for the code step, so the typed password
+    appeared in the "6-digit code" box. Each step now mounts its own inputs.
+  - A submitted timesheet said "locked by an approver"; it now says it is waiting for approval.
+- **Report**: `docs/phase-1-report.md` maps every N-x, BR-x and acceptance criterion to its code,
+  its tests and its status.
+
+## Open questions (Phase 1 run, please answer before or during Stage 6)
+
+1. **Country** (Pakistan vs US) is still open. The currency setting is unset, so payouts cannot
+   be released until it is set (tests use `XTS`, the ISO code reserved for testing). The postal
+   code format defaults to 5 digits (valid for both).
+2. **lightningcss (MPL-2.0)** comes with Tailwind v4. It was already installed through Vitest;
+   is the licence acceptable?
+3. **Auth.js was replaced** by a small in-house module on `node:crypto` (Auth.js v5 is still
+   beta and does not support database sessions plus a second factor). OK to keep?
+4. **New package `packages/app`** (repositories, services, auth, jobs) between the rules and the
+   web app. OK?
+5. **SMS as a second factor** (N-1.1 says "TOTP or SMS"): only TOTP is built. SMS codes are
+   weaker and need an SMS vendor; add later?
+6. **Session length**: 30 minutes idle, 12 hours absolute (SystemSetting). A nurse who does not
+   use the app during a 12 h shift must sign in again (with a code) to clock out. Longer idle
+   time for the nurse portal, or a trusted-device option?
+7. **Who verifies credentials and tax forms?** Built as Clinical Exec and Ops Exec only. Should
+   Care Coordinators or Medical Assistants verify too?
+8. **Relief shift** = same episode, start closest to the shift's end, within 60 minutes (new
+   setting). Correct?
+9. **Role tier must match** the shift's tier exactly (an RN is not offered for an LPN shift).
+   Correct?
+10. **Timesheet split**: the nurse only splits the clocked minutes between clinical and
+    non-clinical; the total cannot be changed (corrections go through a return or a variance
+    review). Correct?
+11. **Surcharges**: multipliers default to 100 % (no uplift) and, with several tags, the highest
+    applies (not compounded). Values?
+12. **Pay periods**: a timesheet belongs to the Monday-Sunday period of its shift's start date
+    (business time zone). Nurses with no hourly rate are skipped and listed on the run.
+    Releasing money stays a manual executive action; the Monday job only prepares. Correct?
+13. **Transactional emails** (email verification, "you already have an account") go out
+    without the alert-consent flag, because the person asked for them; credential alerts need
+    consent. Correct?
+14. **Geolocation exceptions** are reviewed only by the episode's Care Coordinator (executives
+    cannot). Correct?
+15. **Background checks**: the vendor adapter exists but is not called; the BACKGROUND
+    credential is verified by staff from an uploaded document. Call the vendor in Phase 1?
+16. **Past shifts**: the service address is shown only while the assignment is current; a
+    completed shift shows the summary only. Correct?
+17. **Credential-impact Tasks** are unowned (an ops queue); re-staffing Tasks go to the
+    episode's coordinator. Who should own credential-impact Tasks?
+18. **Fake vendor pages** (e-signature signing page, rail settlement, documentation flag) exist
+    only while fakes are active; they disappear in Phase 6 with real vendors.
+
+## Stage 6: what to install (waiting for your go-ahead)
+
+1. **Docker Desktop for Windows** (WSL 2 backend), installed and running. Then I pull the three
+   pinned images: `postgres:18.7-alpine`, `axllent/mailpit:v1.33.1` and
+   `quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z` (still unverified; if its digest or
+   provenance cannot be verified I switch to SeaweedFS).
+2. **Prisma engines** (approved for Stage 6): `@prisma/engines` has a `postinstall` that
+   downloads the schema engine. I will allow install scripts for that package only
+   (`onlyBuiltDependencies: ['@prisma/engines']` in `pnpm-workspace.yaml`) and run
+   `pnpm.cmd rebuild @prisma/engines`; everything else stays `--ignore-scripts`.
+3. **pg-boss** (plan stack, MIT): I will pick an exact version older than 14 days, check it has no
+   install scripts, pin it in the catalog and list it here. It is a new package, so I will report
+   the version before installing.
+4. Nothing else. Prisma's client and `pg` are already installed.

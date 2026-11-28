@@ -405,7 +405,12 @@ export async function currentNurseIds(ctx: ServiceContext, episodeId: string): P
 }
 
 async function reliefClockedIn(ctx: ServiceContext, shift: ShiftRow): Promise<boolean> {
-  const relief = findReliefShift(shift, await ctx.repos.shifts.listByEpisode(shift.episodeId));
+  const settings = await loadSettings(ctx.repos);
+  const relief = findReliefShift(
+    shift,
+    await ctx.repos.shifts.listByEpisode(shift.episodeId),
+    settings.handoverWindowMin,
+  );
   if (!relief) return false;
   return (await ctx.repos.clock.listEvents(relief.id)).some((e) => e.kind === 'IN' && e.accepted);
 }

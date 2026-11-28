@@ -80,7 +80,10 @@ function assertSameOrigin(request: Request) {
 
 export async function context(request: Request, principal: Principal): Promise<ServiceContext> {
   assertSameOrigin(request);
-  return contextFor(getApp().deps, principal, requestMeta(request), clockOverride(request));
+  // Sessions, sign-in steps and other anonymous calls always use the real clock;
+  // only work done by a signed-in principal may be time-travelled (test mode).
+  const override = principal.kind === 'anonymous' ? {} : clockOverride(request);
+  return contextFor(getApp().deps, principal, requestMeta(request), override);
 }
 
 export async function anonymousContext(request: Request): Promise<ServiceContext> {

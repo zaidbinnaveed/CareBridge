@@ -72,7 +72,7 @@ export function SignInForm({ kind, home }: { kind: 'nurse' | 'staff'; home: stri
       ) : null}
 
       {step === 'password' ? (
-        <form onSubmit={submitPassword} className="space-y-4" noValidate>
+        <form key="password-step" onSubmit={submitPassword} className="space-y-4" noValidate>
           <Field id="email" label="Email">
             <Input id="email" name="email" type="email" autoComplete="username" required />
           </Field>
@@ -90,7 +90,7 @@ export function SignInForm({ kind, home }: { kind: 'nurse' | 'staff'; home: stri
           </Button>
         </form>
       ) : (
-        <form onSubmit={submitCode} className="space-y-4" noValidate>
+        <form key="code-step" onSubmit={submitCode} className="space-y-4" noValidate>
           {step === 'enrol' && enrolment ? (
             <Alert tone="info" title="Set up two-step sign-in">
               <p>

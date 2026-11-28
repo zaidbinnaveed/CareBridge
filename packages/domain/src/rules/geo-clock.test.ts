@@ -149,15 +149,17 @@ describe('N-4.4 relief shift', () => {
     status,
   });
   const current = shift('a', 0, 12);
-  it('is the next shift starting by the time this one ends', () => {
+  it('is the shift starting closest to this one’s end, within the handover window', () => {
     const relief = shift('b', 12, 24);
-    expect(findReliefShift(current, [current, shift('c', 13, 23), relief])?.id).toBe('b');
+    expect(findReliefShift(current, [current, shift('c', 1, 13), relief])?.id).toBe('b');
   });
-  it('ignores cancelled shifts and shifts that start later', () => {
+  it('ignores overlapping shifts that do not start near the end, and cancelled shifts', () => {
+    expect(findReliefShift(current, [current, shift('c', 1, 13)])).toBeNull();
     expect(findReliefShift(current, [current, shift('b', 12, 24, 'CANCELLED')])).toBeNull();
-    expect(findReliefShift(current, [current, shift('c', 13, 23)])).toBeNull();
   });
-  it('accepts an overlapping cover shift', () => {
+  it('accepts an early or late cover shift inside the window, not outside it', () => {
     expect(findReliefShift(current, [current, shift('b', 11, 23)])?.id).toBe('b');
+    expect(findReliefShift(current, [current, shift('b', 13, 23)])?.id).toBe('b');
+    expect(findReliefShift(current, [current, shift('b', 13, 23)], 30)).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
+import { HydrationMarker } from '@/components/hydration-marker';
 import { THEME_BOOT_SCRIPT } from '@/components/theme-toggle';
 import './globals.css';
 
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           Skip to content
         </a>
         {children}
+        <HydrationMarker />
       </body>
     </html>
   );

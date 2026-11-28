@@ -66,7 +66,7 @@ export function ClockFlow({
   const [success, setSuccess] = useState<string | null>(null);
 
   if (mode === 'done') {
-    return <Alert tone="success">You have clocked out of this shift.</Alert>;
+    return <Alert tone="success">You are clocked out. This shift is finished.</Alert>;
   }
   if (!operational) {
     return <Alert tone="info">This shift is no longer assigned to you.</Alert>;
