@@ -1,0 +1,116 @@
+@import 'tailwindcss';
+/* Shared components live in packages/ui; Tailwind must scan them too. */
+@source '../../../packages/ui/src';
+
+/*
+ * Design tokens. Light by default; dark follows the system unless the user
+ * picked a theme (data-theme on <html>). Contrast: body text and controls
+ * meet WCAG AA in both themes.
+ */
+:root {
+  color-scheme: light;
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #eef1f5;
+  --fg: #111827;
+  --muted: #4b5563;
+  --border: #d1d5db;
+  --primary: #0b5cad;
+  --primary-fg: #ffffff;
+  --primary-soft: #e3effc;
+  --success: #116b3a;
+  --success-soft: #e3f5ea;
+  --warning: #8a4b00;
+  --warning-soft: #fff2db;
+  --danger: #b42318;
+  --danger-soft: #fdecea;
+  --ring: #2563eb;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --bg: #0d1117;
+    --surface: #161b22;
+    --surface-2: #1f2630;
+    --fg: #e6edf3;
+    --muted: #9aa7b4;
+    --border: #30363d;
+    --primary: #58a6ff;
+    --primary-fg: #0d1117;
+    --primary-soft: #132f4c;
+    --success: #4ac26b;
+    --success-soft: #11291b;
+    --warning: #e3b341;
+    --warning-soft: #2e2410;
+    --danger: #ff7b72;
+    --danger-soft: #3a1513;
+    --ring: #79c0ff;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0d1117;
+  --surface: #161b22;
+  --surface-2: #1f2630;
+  --fg: #e6edf3;
+  --muted: #9aa7b4;
+  --border: #30363d;
+  --primary: #58a6ff;
+  --primary-fg: #0d1117;
+  --primary-soft: #132f4c;
+  --success: #4ac26b;
+  --success-soft: #11291b;
+  --warning: #e3b341;
+  --warning-soft: #2e2410;
+  --danger: #ff7b72;
+  --danger-soft: #3a1513;
+  --ring: #79c0ff;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-fg: var(--primary-fg);
+  --color-primary-soft: var(--primary-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-ring: var(--ring);
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--fg);
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

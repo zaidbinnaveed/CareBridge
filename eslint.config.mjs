@@ -40,6 +40,11 @@ export default defineConfig(
     ...nextPlugin.configs['core-web-vitals'],
     settings: { next: { rootDir: 'apps/web/' } },
   },
+  {
+    // The nurse portal's service worker runs in the ServiceWorkerGlobalScope.
+    files: ['apps/web/public/sw.js'],
+    languageOptions: { globals: { ...globals.serviceworker } },
+  },
   // Must stay last: turns off stylistic rules that Prettier owns.
   prettier,
 );

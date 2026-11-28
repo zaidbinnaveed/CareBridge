@@ -347,3 +347,31 @@ Resolved: business time zone is `Asia/Karachi` (stored in SystemSetting); intens
   names, email or address) on every endpoint that targets nurse A's records; own-scope endpoints
   return only B's data; every nurse endpoint refuses anonymous and staff sessions and every staff
   endpoint refuses anonymous and nurse sessions.
+
+### Stage 3: screens
+
+- **Tailwind v4 + shadcn/ui-style components.** shadcn/ui is a copy-the-source pattern; the
+  components (Button, Card, Badge, Alert, Field, Input, Select, Textarea, Checkbox, ...) are
+  written in `packages/ui` with Tailwind and native elements, without Radix or the shadcn CLI, so
+  no further packages were needed.
+- **Design tokens** in `apps/web/app/globals.css`: light by default, dark following the system
+  or a manual choice (Theme toggle, stored on the device only), AA contrast, visible focus rings,
+  44 px targets, reduced-motion respected, skip link.
+- **12 nurse screens** (`apps/web/app/nurse`), mobile-first, checked at 380 px with no horizontal
+  scroll: sign-in + MFA (and applicant sign-up, email confirmation), onboarding checklist with
+  signing buttons, home (today's shift, clock button, alerts), schedule (list and month
+  calendar), shift detail (address with map link, instructions, checklist, handover status),
+  clock in/out (location permission, refusal reasons, exception request), episode channel
+  (clinical-keyword soft warning with "Post anyway"), credentials and documents (plus tax
+  forms), timesheets list and detail, payments and remittance download, profile and
+  availability, Hold/Inactive status page. Forms validate with the shared Zod schemas first.
+- **Installable PWA**: web manifest (scope `/nurse/`), generated icons
+  (`scripts/make-icons.ts`), and a service worker that caches only static build assets and an
+  offline page. Pages and `/api` responses (addresses, pay) are never cached on the device.
+- **Staff screens** (`/admin`, `/ops`): staff sign-in; nurse stages and credential verification
+  (verify/reject, tax forms, hourly rate, force Bench Hold / Inactive, lift with
+  re-verification, reactivate); create and assign shifts with the BR-13 fatigue warning; the
+  three-step timesheet approval queue (each role sees only its own step); variance acceptance;
+  geolocation-exception review; the fake documentation-complete toggle; payout runs (prepare,
+  release, fake rail settlement) with the currency-unset warning; tasks; audit log (Auditor).
+- Times are always shown in the episode or business time zone, never the browser's.
