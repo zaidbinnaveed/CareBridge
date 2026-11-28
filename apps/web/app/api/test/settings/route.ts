@@ -10,7 +10,7 @@ const schema = z.strictObject({
   value: z.unknown(),
 });
 
-/** AUTOMATED TESTS ONLY: change one SystemSetting (e.g. the test currency XTS). */
+/** AUTOMATED TESTS ONLY: change one SystemSetting (e.g. clear the currency). */
 export const POST = (request: Request) =>
   handle(async () => {
     requireTestMode();

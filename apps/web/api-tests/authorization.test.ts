@@ -157,7 +157,6 @@ beforeAll(async () => {
   await timesheets.setFakeDocumentationFlag(cc, done.id, true);
   const today = localDateInZone(new Date(now + 5 * 60_000), 'Asia/Karachi');
   await payouts.preparePayoutRun(staffCtx('BILLING'), today);
-  await deps.repos.settings.upsert({ key: 'money.currency', value: 'XTS', description: 'test' });
   await payouts.releasePayouts(staffCtx('OPS_EXEC'), today);
   await payouts.settleFakePayoutRail(staffCtx('OPS_EXEC'));
   const payout = store.t.payouts.all().find((p) => p.nurseId === bella.id && p.status === 'PAID')!;

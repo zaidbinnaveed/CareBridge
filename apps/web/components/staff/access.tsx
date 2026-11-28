@@ -29,7 +29,7 @@ export async function staffSettings(ctx: ServiceContext) {
 export function CurrencyWarning() {
   return (
     <Alert tone="warning" title="Currency not set">
-      Currency not set (Pakistan vs US is an open question); payouts cannot be released until it is.
+      Currency not set (the default is PKR); payouts cannot be released until it is set again.
     </Alert>
   );
 }

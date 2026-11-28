@@ -20,16 +20,24 @@ import {
 } from '@carebridge/app';
 
 /**
+ * True only in the e2e build (next.config.ts inlines CAREBRIDGE_E2E_BUILD at
+ * build time; it is '' in every other build). That build is production-
+ * optimised but compiled for NODE_ENV=test, so it behaves as a test process.
+ */
+const E2E_BUILD = process.env.CAREBRIDGE_E2E_BUILD === '1';
+
+export const isProduction = process.env.NODE_ENV === 'production' && !E2E_BUILD;
+
+/**
  * The development seed credentials are loaded only outside production (owner
- * decision 2026-11-28): the module throws if it is ever loaded in production,
- * so production must never import it. With NODE_ENV inlined at build time this
+ * decision 2026-11-28): the module throws if it is loaded in any process whose
+ * runtime NODE_ENV is not development or test, so production must never
+ * import it. With NODE_ENV and CAREBRIDGE_E2E_BUILD inlined at build time this
  * branch is dropped from production bundles altogether.
  */
-const seedAuthModule = process.env.NODE_ENV === 'production' ? null : await import('./seed-auth');
+const seedAuthModule = isProduction ? null : await import('./seed-auth');
 
 const globalForApp = globalThis as unknown as { __carebridge?: InMemoryApp };
-
-export const isProduction = process.env.NODE_ENV === 'production';
 
 /** Test hooks: never in production, never with real PHI. */
 export function testMode(): boolean {

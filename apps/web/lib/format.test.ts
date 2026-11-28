@@ -12,7 +12,7 @@ describe('display formatting', () => {
   it('formats minutes and money', () => {
     expect(formatMinutes(725)).toBe('12 h 05 min');
     expect(formatMinutes(-20)).toBe('-0 h 20 min');
-    expect(formatMoney(123456, 'XTS')).toBe('XTS 1,234.56');
+    expect(formatMoney(1_250_000, 'PKR')).toBe('Rs 12,500');
     expect(formatMoney(5, null)).toBe('0.05');
   });
 });

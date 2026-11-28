@@ -40,14 +40,8 @@ export function formatMinutes(total: number): string {
   return `${sign}${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
 }
 
-/** Money is integer cents; the currency is a setting that may still be unset (open question). */
-export function formatMoney(cents: number, currency: string | null): string {
-  const amount = (cents / 100).toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  return currency ? `${currency} ${amount}` : amount;
-}
+/** Money display is a domain rule ("Rs 12,500" for PKR); re-exported for the screens. */
+export { formatMoney } from '@carebridge/domain/money';
 
 /** The calendar date of an instant in a zone, "YYYY-MM-DD". */
 export function localDateOf(iso: string | Date, timeZone: string): string {

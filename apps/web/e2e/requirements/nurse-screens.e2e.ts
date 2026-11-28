@@ -81,6 +81,8 @@ test('N-3.1 schedule: the shift appears in the list and the month calendar', asy
   await open(page, '/nurse/schedule');
   await expect(page.getByRole('region', { name: 'Upcoming' }).getByRole('link')).toHaveCount(1);
   await page.getByRole('link', { name: 'Calendar' }).click();
+  // Wait for the calendar before counting, or the count can see the list view.
+  await expect(page.getByRole('link', { name: 'Next ›' })).toBeVisible();
   // The shift may fall in next month at month end.
   const shiftLinks = page.getByRole('link', { name: /^Shift \d{4}-\d{2}-\d{2} at/ });
   if ((await shiftLinks.count()) === 0) await page.getByRole('link', { name: 'Next ›' }).click();

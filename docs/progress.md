@@ -468,10 +468,7 @@ Resolved: business time zone is `Asia/Karachi` (stored in SystemSetting); intens
 
 ## Owner decisions (2026-11-28), implemented in commit "Phase 1: open-question decisions"
 
-1. **Country / currency: still open.** The instruction arrived with its placeholder unfilled
-   ("[WRITE PKR or USD HERE]"), so I did not guess. `money.currency` stays UNSET and payout
-   release keeps refusing until it is set. **Please reply PKR or USD**; it is a one-line change to
-   the SystemSetting default (it stays configurable either way).
+1. **Country / currency:** answered later the same day: PKR (see the next section).
 2. **Licences, auth module, `packages/app`: accepted.**
    - `lightningcss` (MPL-2.0) is accepted for unmodified dependencies only. That rule is now in
      `CLAUDE.md`.
@@ -481,8 +478,7 @@ Resolved: business time zone is `Asia/Karachi` (stored in SystemSetting); intens
 3. **Sessions**
    - **Staff portals:** 30 min idle and 12 h absolute, as before.
    - **Nurse portal:** 14 h idle (`auth.nurseSessionIdleMinutes` = 840). The maximum lifetime is
-     `auth.nurseSessionAbsoluteHours` = 24. _Assumption:_ you set the idle time but not a maximum,
-     so I chose 24 h, which covers a 16 h shift plus margin. Please confirm.
+     `auth.nurseSessionAbsoluteHours` = 24 (confirmed by the owner, see the next section).
    - **Trusted device (nurse only, optional):** a "Remember this device for 30 days" checkbox on
      the code step (`auth.trustedDeviceDays` = 30).
      - New table `PortalTrustedDevice` (token stored as SHA-256) and an httpOnly cookie
@@ -532,8 +528,7 @@ Playwright: 50/50 on desktop Chromium and mobile.
   code. The e2e locator for that field is scoped to "Contact details" because the new
   Change password form uses the same label.
 - **Flaky under load:** in one full local run, AC-3, AC-4 and AC-5 missed 5 s assertion timeouts
-  while `next dev` compiled routes; they pass on rerun and serially. CI retries twice. If it
-  recurs, warm the routes before the suite or raise `expect.timeout` for those specs.
+  while `next dev` compiled routes. Fixed in the next commit by running e2e on a production build.
 
 ### Phase 6 go-live items
 
@@ -541,6 +536,48 @@ Playwright: 50/50 on desktop Chromium and mobile.
   trusted devices, step-up, lockout, rate limits).
 - SMS as a second factor (N-1.1 "TOTP or SMS"), behind the SMS adapter, with consent.
 - Step-up MFA on the first endpoint that stores nurse payout details (real payout rail).
+
+## Owner decisions (2026-11-28, second batch), commit "Phase 1: currency PKR, session max, e2e on prod build"
+
+1. **Currency: PKR.**
+   - `money.currency` defaults to `PKR` in SystemSetting and stays configurable. Both seeds write
+     it from the defaults. If an admin clears it, payout release refuses and staff screens warn,
+     as before.
+   - One formatter, `formatMoney` in `packages/domain/src/money.ts` (also `@carebridge/domain/money`),
+     replaces the two copies in the web app and the payouts service. PKR shows as `Rs 12,500`, with
+     paisa only when present (`Rs 12,500.50`). Other ISO codes show `USD 1,234.56`.
+   - Tests: `XTS` replaced by the PKR default in the payout service, authorization and AC-6 tests;
+     the "currency unset" path is now tested by clearing the setting. AC-6 checks the nurse's
+     payments screen shows an `Rs` amount. `XTS` remains only in the formatter test, to prove other
+     codes still work.
+   - Time zone stays `Asia/Karachi`.
+2. **Nurse session maximum: 24 h confirmed** (14 h idle, 30-day trusted device unchanged).
+3. **E2E on a production build.**
+   - Playwright now runs `next build` then `next start` (through `scripts/serve.ts`), so no page
+     compiles during a test. Full suite: about 1.2 min, down from 3.6 min. CI retries stay at 2.
+   - Next inlines `NODE_ENV=production` into every build, which would remove the test hooks and the
+     development seed. So the e2e build is a separate one: `CAREBRIDGE_E2E_BUILD=1` with
+     `NODE_ENV=test`, written to `apps/web/.next-e2e` (git-ignored). `next.config.ts` inlines the
+     flag at build time; it is `''` in every other build, so that code is still removed there.
+   - Checked: a normal production build contains neither the development password nor the TOTP
+     secret; the e2e build does.
+   - Decision 8 still holds at runtime: the dev credentials module throws unless the process
+     NODE_ENV is development or test. The launcher refuses `CAREBRIDGE_E2E_BUILD=1` without
+     `NODE_ENV=test`, for both build and start (new tests in `scripts/serve.test.ts`).
+   - Test fixes the faster server exposed: N-3.1 counted calendar links before the calendar had
+     rendered. AC-5 assumed its payout stayed Ready, but AC-6 (in parallel on the same server)
+     releases whole pay periods; it now asserts "no holds, Ready or Paid" on the run response.
+   - Three consecutive full runs: 50/50 each.
+   - CI does not run Playwright yet (it never has); it runs lint, typecheck and unit tests.
+
+### New open question
+
+- **Seed geography and holidays.** With PKR decided, the fictional seed still uses US-style data:
+  New York ZIPs (`10001`), region `NY`, NYC coordinates, `+1-555` phones and US federal holidays.
+  Postal codes are 5 digits in both countries, so validation is unaffected. Shall I switch the seed
+  to fictional Karachi addresses and Pakistan's public holidays? (Islamic holidays move each year
+  and need the official dates for 2027.) Privacy law and nurse credential types (open question 1)
+  also still assume nothing country-specific.
 
 ## Stage 6: what to install (waiting for your go-ahead)
 

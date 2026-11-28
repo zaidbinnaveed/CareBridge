@@ -58,7 +58,6 @@ test('AC-6 a payout is held with a visible reason without tax forms and released
   await expect(page.getByText('Payment on hold')).toHaveCount(0);
 
   // An executive releases it to the (fake) payout rail; it is paid; the remittance downloads.
-  await ep.request.post('/api/test/settings', { data: { key: 'money.currency', value: 'XTS' } });
   await open(ep, '/admin/payouts');
   await ep.getByLabel('Any date in the pay period').fill(period);
   for (const [button, path] of [
@@ -73,6 +72,8 @@ test('AC-6 a payout is held with a visible reason without tax forms and released
   }
   await open(page, '/nurse/payments');
   await expect(page.getByText('Paid', { exact: true })).toBeVisible();
+  // Owner decision 2026-11-28: amounts in PKR, e.g. "Rs 12,500".
+  await expect(page.getByText(/^Rs \d{1,3}(,\d{3})*(\.\d{2})?$/).first()).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('link', { name: 'Download remittance (PDF)' }).click();
   const file = await (await download).path();

@@ -54,9 +54,29 @@ describe('Go-Live Gate runs before the server listens', () => {
   );
 
   it('refuses test mode for next start', async () => {
-    const { done } = launch({ ALLOW_REAL_PHI: 'false', CAREBRIDGE_TEST_MODE: '1' });
+    const { done } = launch({
+      ALLOW_REAL_PHI: 'false',
+      CAREBRIDGE_TEST_MODE: '1',
+      CAREBRIDGE_E2E_BUILD: '',
+    });
     const { code, output } = await done;
     expect(code).toBe(1);
     expect(output).toMatch(/CAREBRIDGE_TEST_MODE is refused/);
   }, 30_000);
+
+  // Owner decision 2026-11-28: e2e runs on a production-optimised build, which
+  // may carry test hooks only as a NODE_ENV=test process.
+  it.each(['build', 'start'])(
+    'refuses the e2e build flag outside NODE_ENV=test (%s)',
+    async (command) => {
+      const { done } = launch(
+        { ALLOW_REAL_PHI: 'false', CAREBRIDGE_E2E_BUILD: '1', NODE_ENV: 'production' },
+        command,
+      );
+      const { code, output } = await done;
+      expect(code).toBe(1);
+      expect(output).toMatch(/CAREBRIDGE_E2E_BUILD needs NODE_ENV=test/);
+    },
+    30_000,
+  );
 });

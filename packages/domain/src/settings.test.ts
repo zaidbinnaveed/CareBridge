@@ -25,7 +25,7 @@ describe('system settings', () => {
       nteNotifyThresholdPct: 80,
       credentialAlertThresholdsDays: [60, 30, 14],
       clinicalKeywords: expect.arrayContaining(['diagnosis', 'clinical note']),
-      currency: null,
+      currency: 'PKR',
       postalCodePattern: String.raw`^\d{5}$`,
       surchargeMultiplierPct: { HOLIDAY: 100, RUSH: 100 },
       authMaxFailedAttempts: 5,
@@ -38,14 +38,14 @@ describe('system settings', () => {
     });
   });
 
-  it('leaves the currency unset by default and flags it (Pakistan vs US is open)', () => {
+  it('defaults the currency to PKR (owner decision 2026-11-28); clearing it is flagged', () => {
     const settings = parseSystemSettings(defaultSystemSettingRows());
-    expect(settings.currency).toBeNull();
-    expect(unresolvedSettings(settings)).toEqual(['money.currency']);
-    const set = defaultSystemSettingRows().map((r) =>
-      r.key === 'money.currency' ? { ...r, value: 'PKR' } : r,
+    expect(settings.currency).toBe('PKR');
+    expect(unresolvedSettings(settings)).toEqual([]);
+    const cleared = defaultSystemSettingRows().map((r) =>
+      r.key === 'money.currency' ? { ...r, value: null } : r,
     );
-    expect(unresolvedSettings(parseSystemSettings(set))).toEqual([]);
+    expect(unresolvedSettings(parseSystemSettings(cleared))).toEqual(['money.currency']);
   });
 
   it('checks postal codes against the configured pattern', () => {

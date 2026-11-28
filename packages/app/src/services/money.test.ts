@@ -206,7 +206,7 @@ describe('Acceptance 6 (N-2.5, N-6.1 to N-6.3, BR-12): payouts', () => {
     expect(h.store.t.payouts.all()[0]?.holdReasons).toEqual([]);
   });
 
-  it('release needs a configured currency; the fake rail pays; the remittance PDF downloads', async () => {
+  it('release needs a currency (default PKR); the fake rail pays; the remittance PDF downloads', async () => {
     const h = createHarness();
     const { shift } = await approvedCnaShift(h);
     await timesheets.setFakeDocumentationFlag(h.staff('CARE_COORDINATOR'), shift.id, true);
@@ -216,11 +216,13 @@ describe('Acceptance 6 (N-2.5, N-6.1 to N-6.3, BR-12): payouts', () => {
     await expect(payouts.releasePayouts(h.staff('BILLING'), '2026-12-01')).rejects.toMatchObject({
       code: 'FORBIDDEN',
     });
+    // The currency defaults to PKR; if an admin clears it, release refuses.
+    h.setSetting('money.currency', null);
     await expect(payouts.releasePayouts(h.staff('OPS_EXEC'), '2026-12-01')).rejects.toMatchObject({
       code: 'BLOCKED',
       message: expect.stringMatching(/currency/),
     });
-    h.setSetting('money.currency', 'XTS'); // ISO 4217 code reserved for testing.
+    h.setSetting('money.currency', 'PKR');
     const sent = await h.audited(() => payouts.releasePayouts(h.staff('OPS_EXEC'), '2026-12-01'));
     expect(sent[0]?.railReference).toMatch(/^fake-rail-/);
     await h.audited(() => payouts.settleFakePayoutRail(h.staff('OPS_EXEC')));
@@ -233,7 +235,7 @@ describe('Acceptance 6 (N-2.5, N-6.1 to N-6.3, BR-12): payouts', () => {
     const pdf = await payouts.getMyRemittancePdf(h.nurse('Bianca'), paid.id);
     const text = Buffer.from(pdf.body).toString('latin1');
     expect(text.startsWith('%PDF-1.4')).toBe(true);
-    expect(text).toContain('XTS 312.00');
+    expect(text).toContain('Rs 312');
     expect(text).not.toMatch(/Walter|Example Avenue/); // pay only, no patient details
     // Acceptance 8: another nurse cannot download it.
     await expect(payouts.getMyRemittancePdf(h.nurse('Ben'), paid.id)).rejects.toMatchObject({

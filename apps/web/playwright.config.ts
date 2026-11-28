@@ -23,13 +23,18 @@ export default defineConfig({
     // Nurses clock in on phones; the nurse portal is mobile-first.
     { name: 'mobile', use: { ...devices['Pixel 7'] } },
   ],
+  // Owner decision 2026-11-28: run against a production-optimised build
+  // (next build + next start), not the dev server, so no page compiles during
+  // a test. It is a separate build in .next-e2e, compiled for NODE_ENV=test,
+  // the only build that carries the test hooks (see next.config.ts).
   webServer: {
-    command: `node scripts/serve.ts dev --port ${PORT}`,
+    command: `node scripts/serve.ts build && node scripts/serve.ts start --port ${PORT}`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
+    timeout: 300_000,
     env: {
-      // `next dev` is a development server whatever the runner's NODE_ENV is.
-      NODE_ENV: 'development',
+      NODE_ENV: 'test',
+      CAREBRIDGE_E2E_BUILD: '1',
       ALLOW_REAL_PHI: 'false',
       CAREBRIDGE_TEST_MODE: '1',
       CAREBRIDGE_AUTH_PER_IP_LIMIT: '5000',

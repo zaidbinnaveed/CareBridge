@@ -3,8 +3,8 @@
  * 555-01xx phones, made-up addresses). Mirrors packages/db/prisma/seed.ts:
  * one staff user per role, 2 households with Active episodes (one
  * round-the-clock), 10 nurses across all stages, zones, the checklist
- * template and the SystemSetting defaults. The currency setting is left
- * UNSET (Pakistan vs US is open).
+ * template and the SystemSetting defaults (currency PKR, owner decision
+ * 2026-11-28).
  *
  * Seeded accounts all share one development password and (once Stage 2's
  * auth is on) a known development TOTP secret, so local sign-in and the e2e

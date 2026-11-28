@@ -7,9 +7,18 @@ import { assertPhiStartupGate } from '@carebridge/domain';
 // evaluating this config, so values from apps/web/.env are honoured.
 assertPhiStartupGate(process.env.ALLOW_REAL_PHI);
 
+const E2E_BUILD = process.env.CAREBRIDGE_E2E_BUILD === '1';
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Owner decision 2026-11-28: the e2e suite runs on a production-optimised
+  // build, not the dev server. That build (CAREBRIDGE_E2E_BUILD=1, NODE_ENV=test)
+  // goes to its own folder and is the only one compiled with the test hooks
+  // and the development seed. The flag is inlined at build time, so in every
+  // other build it is '' and that code is removed from the bundle.
+  ...(E2E_BUILD ? { distDir: '.next-e2e' } : {}),
+  env: { CAREBRIDGE_E2E_BUILD: E2E_BUILD ? '1' : '' },
   // Don't let `next dev` write apps/web/AGENTS.md; agent guidance lives in the root CLAUDE.md.
   agentRules: false,
   transpilePackages: [

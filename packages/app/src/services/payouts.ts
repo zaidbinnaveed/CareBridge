@@ -9,6 +9,7 @@
  * settlement marks them Paid and produces the remittance PDF.
  */
 import {
+  formatMoney,
   localDateInZone,
   payPeriodContaining,
   payoutHoldReasons,
@@ -234,7 +235,7 @@ export async function releasePayouts(ctx: ServiceContext, periodContaining: Loca
     const settings = await loadSettings(ctx.repos);
     if (settings.currency === null) {
       throw new BlockedError(
-        'The currency (SystemSetting money.currency) is not set yet: Pakistan vs US is an open question. Payouts cannot be sent until it is.',
+        'The currency (SystemSetting money.currency, default PKR) has been cleared. Payouts cannot be sent until it is set again.',
       );
     }
     const period = payPeriodContaining(periodContaining);
@@ -330,11 +331,6 @@ export async function setHourlyRate(ctx: ServiceContext, nurseId: string, hourly
 // ---------------------------------------------------------------------------
 // Remittance (N-6.3)
 // ---------------------------------------------------------------------------
-
-export function formatMoney(cents: number, currency: string | null): string {
-  const amount = (cents / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return currency ? `${currency} ${amount}` : amount;
-}
 
 async function generateRemittance(
   ctx: ServiceContext,

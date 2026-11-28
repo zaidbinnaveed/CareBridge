@@ -21,9 +21,9 @@ export interface SystemSettings {
   readonly credentialAlertThresholdsDays: readonly number[];
   readonly clinicalKeywords: readonly string[];
   /**
-   * ISO 4217 currency for money amounts. Deliberately UNSET (null) by default:
-   * Pakistan (PKR) vs US (USD) is an open question. Code that needs a currency
-   * (payout rail submissions) refuses to run while it is unset.
+   * ISO 4217 currency for money amounts. Default PKR (owner decision
+   * 2026-11-28); configurable. If an admin clears it (null), code that needs a
+   * currency (payout rail submissions) refuses to run and staff screens warn.
    */
   readonly currency: string | null;
   /** Postal-code format (regular expression source); US ZIP and PK codes are both 5 digits. */
@@ -131,9 +131,8 @@ export const SYSTEM_SETTING_SPECS = {
   },
   'money.currency': {
     field: 'currency',
-    description:
-      'ISO 4217 currency. UNSET by default: Pakistan vs US is an open question (docs/progress.md)',
-    defaultValue: null,
+    description: 'ISO 4217 currency for money amounts (owner decision 2026-11-28: PKR)',
+    defaultValue: 'PKR',
     isValid: (v: unknown) => v === null || (typeof v === 'string' && /^[A-Z]{3}$/.test(v)),
   },
   'address.postalCodePattern': {
@@ -198,7 +197,7 @@ export const SYSTEM_SETTING_SPECS = {
   },
 } as const satisfies { [key: string]: SettingSpec<keyof SystemSettings> };
 
-/** Settings that still need an owner decision; flagged on the staff screens. */
+/** Settings that are unset and block something; flagged on the staff screens. */
 export function unresolvedSettings(settings: SystemSettings): string[] {
   return settings.currency === null ? ['money.currency'] : [];
 }

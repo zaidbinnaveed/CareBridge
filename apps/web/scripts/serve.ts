@@ -37,7 +37,18 @@ if (!decision.allowStart) {
   console.error(`[carebridge] ${decision.reason}`);
   process.exit(1);
 }
-if (process.env.CAREBRIDGE_TEST_MODE === '1' && mode === 'production' && command !== 'build') {
+// `next start` may run test hooks only for the e2e build, started as a test process.
+const e2eBuild = process.env.CAREBRIDGE_E2E_BUILD === '1';
+if (e2eBuild && process.env.NODE_ENV !== 'test') {
+  console.error('[carebridge] CAREBRIDGE_E2E_BUILD needs NODE_ENV=test (build and start).');
+  process.exit(1);
+}
+if (
+  process.env.CAREBRIDGE_TEST_MODE === '1' &&
+  mode === 'production' &&
+  command !== 'build' &&
+  !e2eBuild
+) {
   console.error('[carebridge] CAREBRIDGE_TEST_MODE is refused for `next start`.');
   process.exit(1);
 }

@@ -70,7 +70,17 @@ test('AC-5 a timesheet goes through Clinical Exec and Ops Exec approval, CC sign
     data: { periodContaining: businessDate(0, new Date(shift.startsAt)) },
   });
   expect(run.status(), await run.text()).toBe(200);
+  // The suite shares one server, and a parallel test (AC-6) prepares and
+  // releases whole pay periods, so this payout may already be Paid. Either way
+  // it became payable: no hold reasons, and Ready or later.
+  const { payouts } = (await run.json()) as {
+    payouts: { nurse: { id: string }; status: string; holdReasons: string[] }[];
+  };
+  expect(payouts.find((p) => p.nurse.id === nurse.id)).toMatchObject({
+    status: expect.stringMatching(/^(READY|PAID)$/),
+    holdReasons: [],
+  });
   await open(page, '/nurse/payments');
-  await expect(page.getByText('Ready', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^(Ready|Paid)$/)).toBeVisible();
   await ctx.close();
 });

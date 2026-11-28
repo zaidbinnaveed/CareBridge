@@ -5,7 +5,7 @@ const text = (b: Uint8Array) => Buffer.from(b).toString('latin1');
 
 describe('renderTextPdf (N-6.3 remittance)', () => {
   it('produces a structurally valid PDF whose xref offsets point at each object', () => {
-    const pdf = text(renderTextPdf('Remittance', [{ text: 'Hello (world)', right: 'XTS 1.00' }]));
+    const pdf = text(renderTextPdf('Remittance', [{ text: 'Hello (world)', right: 'Rs 12,500' }]));
     expect(pdf.startsWith('%PDF-1.4')).toBe(true);
     expect(pdf.trimEnd().endsWith('%%EOF')).toBe(true);
     const startxref = Number(/startxref\n(\d+)/.exec(pdf)?.[1]);
