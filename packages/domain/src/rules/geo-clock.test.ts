@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
 import {
   canRequestGeoException,
   checkGeofence,
   evaluateClockIn,
   evaluateClockOut,
+  findReliefShift,
   haversineMeters,
   requiredChecklistItems,
   type LatLng,
@@ -136,5 +137,27 @@ describe('N-4.2 / N-4.3 / N-4.4 / BR-8 clock out', () => {
         completedItemKeys: [...base.completedItemKeys, 'handover'],
       }).allowed,
     ).toBe(true);
+  });
+});
+
+describe('N-4.4 relief shift', () => {
+  const at = (h: number) => new Date(Date.UTC(2026, 11, 1, h));
+  const shift = (id: string, start: number, end: number, status = 'SCHEDULED') => ({
+    id,
+    startsAt: at(start),
+    endsAt: at(end),
+    status,
+  });
+  const current = shift('a', 0, 12);
+  it('is the next shift starting by the time this one ends', () => {
+    const relief = shift('b', 12, 24);
+    expect(findReliefShift(current, [current, shift('c', 13, 23), relief])?.id).toBe('b');
+  });
+  it('ignores cancelled shifts and shifts that start later', () => {
+    expect(findReliefShift(current, [current, shift('b', 12, 24, 'CANCELLED')])).toBeNull();
+    expect(findReliefShift(current, [current, shift('c', 13, 23)])).toBeNull();
+  });
+  it('accepts an overlapping cover shift', () => {
+    expect(findReliefShift(current, [current, shift('b', 11, 23)])?.id).toBe('b');
   });
 });

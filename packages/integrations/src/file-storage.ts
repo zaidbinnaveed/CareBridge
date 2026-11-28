@@ -24,6 +24,8 @@ export interface StoredObjectInfo {
 export interface FileStorage {
   putObject(input: PutObjectInput): Promise<StoredObjectInfo>;
   headObject(key: string): Promise<StoredObjectInfo | null>;
+  /** Server-side read (streamed to an authorised user by the API, e.g. a remittance PDF). */
+  getObject(key: string): Promise<{ body: Uint8Array; contentType: string } | null>;
   /** Short-lived download URL; `expiresInSeconds` is capped at MAX_SIGNED_URL_SECONDS. */
   getSignedUrl(
     key: string,
@@ -53,6 +55,11 @@ export class FakeFileStorage implements FileStorage {
   async headObject(key: string): Promise<StoredObjectInfo | null> {
     const o = this.#objects.get(key);
     return o ? { key, contentType: o.contentType, sizeBytes: o.body.byteLength } : null;
+  }
+
+  async getObject(key: string) {
+    const o = this.#objects.get(key);
+    return o ? { body: o.body.slice(), contentType: o.contentType } : null;
   }
 
   async getSignedUrl(key: string, options: { expiresInSeconds?: number } = {}) {

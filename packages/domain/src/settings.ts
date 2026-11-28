@@ -18,6 +18,23 @@ export interface SystemSettings {
   readonly nteNotifyThresholdPct: number;
   readonly credentialAlertThresholdsDays: readonly number[];
   readonly clinicalKeywords: readonly string[];
+  /**
+   * ISO 4217 currency for money amounts. Deliberately UNSET (null) by default:
+   * Pakistan (PKR) vs US (USD) is an open question. Code that needs a currency
+   * (payout rail submissions) refuses to run while it is unset.
+   */
+  readonly currency: string | null;
+  /** Postal-code format (regular expression source); US ZIP and PK codes are both 5 digits. */
+  readonly postalCodePattern: string;
+  /** Pay multiplier per surcharge tag, in percent (100 = no uplift). Assumption 4, open. */
+  readonly surchargeMultiplierPct: Readonly<Record<'HOLIDAY' | 'RUSH', number>>;
+  /** Failed sign-in attempts (password or MFA code) before the account locks. */
+  readonly authMaxFailedAttempts: number;
+  readonly authLockoutMinutes: number;
+  /** Sessions expire after this much inactivity... */
+  readonly authSessionIdleMinutes: number;
+  /** ...and never last longer than this. */
+  readonly authSessionAbsoluteHours: number;
 }
 
 interface SettingSpec<K extends keyof SystemSettings> {
@@ -28,6 +45,15 @@ interface SettingSpec<K extends keyof SystemSettings> {
 }
 
 const positiveInt = (v: unknown) => Number.isInteger(v) && (v as number) > 0;
+const isRegexSource = (v: unknown) => {
+  if (typeof v !== 'string' || v === '') return false;
+  try {
+    new RegExp(v, 'u');
+    return true;
+  } catch {
+    return false;
+  }
+};
 const stringList = (v: unknown) =>
   Array.isArray(v) && v.length > 0 && v.every((s) => typeof s === 'string' && s.trim() !== '');
 
@@ -88,7 +114,68 @@ export const SYSTEM_SETTING_SPECS = {
     defaultValue: CLINICAL_KEYWORDS,
     isValid: stringList,
   },
+  'money.currency': {
+    field: 'currency',
+    description:
+      'ISO 4217 currency. UNSET by default: Pakistan vs US is an open question (docs/progress.md)',
+    defaultValue: null,
+    isValid: (v: unknown) => v === null || (typeof v === 'string' && /^[A-Z]{3}$/.test(v)),
+  },
+  'address.postalCodePattern': {
+    field: 'postalCodePattern',
+    description: 'Postal-code format as a regular expression (US ZIP and PK codes are 5 digits)',
+    defaultValue: String.raw`^\d{5}$`,
+    isValid: isRegexSource,
+  },
+  'pay.surchargeMultiplierPct': {
+    field: 'surchargeMultiplierPct',
+    description:
+      'Contractor pay multiplier per surcharge tag in percent; 100 = no uplift (assumption 4, open)',
+    defaultValue: { HOLIDAY: 100, RUSH: 100 },
+    isValid: (v: unknown) => {
+      if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+      const r = v as Record<string, unknown>;
+      return ['HOLIDAY', 'RUSH'].every((k) => Number.isInteger(r[k]) && (r[k] as number) >= 100);
+    },
+  },
+  'auth.maxFailedAttempts': {
+    field: 'authMaxFailedAttempts',
+    description: 'Failed sign-in attempts (password or MFA code) before the account locks',
+    defaultValue: 5,
+    isValid: positiveInt,
+  },
+  'auth.lockoutMinutes': {
+    field: 'authLockoutMinutes',
+    description: 'How long a locked account stays locked',
+    defaultValue: 15,
+    isValid: positiveInt,
+  },
+  'auth.sessionIdleMinutes': {
+    field: 'authSessionIdleMinutes',
+    description: 'Sessions expire after this many minutes without activity',
+    defaultValue: 30,
+    isValid: positiveInt,
+  },
+  'auth.sessionAbsoluteHours': {
+    field: 'authSessionAbsoluteHours',
+    description: 'Maximum session lifetime in hours',
+    defaultValue: 12,
+    isValid: positiveInt,
+  },
 } as const satisfies { [key: string]: SettingSpec<keyof SystemSettings> };
+
+/** Settings that still need an owner decision; flagged on the staff screens. */
+export function unresolvedSettings(settings: SystemSettings): string[] {
+  return settings.currency === null ? ['money.currency'] : [];
+}
+
+/** True when `postalCode` matches the configured format. */
+export function isValidPostalCode(
+  postalCode: string,
+  settings: Pick<SystemSettings, 'postalCodePattern'>,
+): boolean {
+  return new RegExp(settings.postalCodePattern, 'u').test(postalCode);
+}
 
 export type SystemSettingKey = keyof typeof SYSTEM_SETTING_SPECS;
 
@@ -101,7 +188,12 @@ export function defaultSystemSettingRows(): {
   return (Object.keys(SYSTEM_SETTING_SPECS) as SystemSettingKey[]).map((key) => {
     const spec = SYSTEM_SETTING_SPECS[key];
     const value = spec.defaultValue;
-    return { key, value: Array.isArray(value) ? [...value] : value, description: spec.description };
+    const copy = Array.isArray(value)
+      ? [...value]
+      : typeof value === 'object' && value !== null
+        ? { ...value }
+        : value;
+    return { key, value: copy, description: spec.description };
   });
 }
 

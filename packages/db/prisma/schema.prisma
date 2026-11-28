@@ -363,6 +363,7 @@ model StaffUser {
   quoteVersionsCreated   QuoteVersion[]        @relation("QuoteVersionCreator")
   ledgerEntriesCreated   LedgerEntry[]         @relation("LedgerEntryCreator")
   channelMessages        ChannelMessage[]      @relation("ChannelMessageStaffAuthor")
+  verifiedTaxForms       TaxFormDocument[]     @relation("TaxFormVerifier")
   proposedConfigChanges  ConfigChangeRequest[] @relation("ConfigChangeProposer")
   reviewedConfigChanges  ConfigChangeRequest[] @relation("ConfigChangeReviewer")
 }
@@ -886,6 +887,7 @@ model NurseProfile {
   portalAccount          PortalAccount            @relation(fields: [portalAccountId], references: [id])
   zone                   Zone?                    @relation(fields: [zoneId], references: [id])
   credentials            Credential[]
+  taxFormDocuments       TaxFormDocument[]
   contractorAgreements   ContractorAgreement[]
   privacyAcknowledgements PrivacyAcknowledgement[]
   shiftAssignments       ShiftAssignment[]
@@ -930,7 +932,13 @@ model CredentialDocument {
   originalFilename String
   mimeType         String
   sizeBytes        Int
-  uploadedAt       DateTime @default(now()) @db.Timestamptz(3)
+  /// Dates printed on this document; applied to the credential when staff verify it.
+  issuedOn         DateTime  @db.Date
+  expiresOn        DateTime  @db.Date
+  uploadedAt       DateTime  @default(now()) @db.Timestamptz(3)
+  /// Set when staff verified or rejected this document (a renewal keeps the
+  /// credential valid until then).
+  reviewedAt       DateTime? @db.Timestamptz(3)
 
   credential Credential @relation(fields: [credentialId], references: [id])
 
@@ -948,6 +956,25 @@ model CredentialAlert {
   credential Credential @relation(fields: [credentialId], references: [id])
 
   @@unique([credentialId, threshold, expiresOn])
+}
+
+/// Tax-form package (N-2.5). Complete after staff check (master plan assumption 8).
+model TaxFormDocument {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  nurseId          String    @db.Uuid
+  storageKey       String    @unique
+  originalFilename String
+  mimeType         String
+  sizeBytes        Int
+  uploadedAt       DateTime  @default(now()) @db.Timestamptz(3)
+  verifiedById     String?   @db.Uuid
+  verifiedAt       DateTime? @db.Timestamptz(3)
+  rejectionReason  String?
+
+  nurse      NurseProfile @relation(fields: [nurseId], references: [id])
+  verifiedBy StaffUser?   @relation("TaxFormVerifier", fields: [verifiedById], references: [id])
+
+  @@index([nurseId])
 }
 
 model ContractorAgreement {

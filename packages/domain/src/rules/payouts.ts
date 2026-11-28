@@ -5,6 +5,7 @@
  * (not computed on the fly when displayed).
  */
 import type { PayoutHoldReason, PayoutStatus, TimesheetStatus } from '../enums.ts';
+import { addDays, type LocalDate } from '../time.ts';
 
 export interface PayoutFacts {
   readonly taxFormsComplete: boolean;
@@ -44,3 +45,39 @@ export const PAYOUT_HOLD_MESSAGES: Record<PayoutHoldReason, string> = {
   TAX_FORMS_INCOMPLETE:
     'Your tax forms are not complete. Please submit them so we can release your payment.',
 };
+
+// ---------------------------------------------------------------------------
+// Pay calculation (master plan assumption 4) and pay periods (assumption 5)
+// ---------------------------------------------------------------------------
+
+export type SurchargeTag = 'HOLIDAY' | 'RUSH';
+
+/**
+ * Contractor pay for one approved timesheet, in integer cents:
+ * hourly rate x approved minutes, times the surcharge multiplier. When a
+ * timesheet carries several surcharge tags the HIGHEST multiplier applies
+ * (they do not compound). Multipliers come from SystemSetting
+ * `pay.surchargeMultiplierPct` (default 100 = no uplift until confirmed).
+ */
+export function timesheetPayCents(input: {
+  readonly hourlyRateCents: number;
+  readonly clinicalMinutes: number;
+  readonly nonClinicalMinutes: number;
+  readonly surchargeTags: readonly SurchargeTag[];
+  readonly multiplierPct: Readonly<Record<SurchargeTag, number>>;
+}): number {
+  const minutes = input.clinicalMinutes + input.nonClinicalMinutes;
+  const pct = Math.max(100, ...input.surchargeTags.map((t) => input.multiplierPct[t]));
+  return Math.round((input.hourlyRateCents * minutes * pct) / (60 * 100));
+}
+
+/**
+ * The Mon-Sun pay period (assumption 5, aligned with reconciliation) that
+ * contains `date`, a calendar date in the business time zone.
+ */
+export function payPeriodContaining(date: LocalDate): { start: LocalDate; end: LocalDate } {
+  // getUTCDay on a UTC-midnight date: 0 = Sunday ... 6 = Saturday.
+  const dow = new Date(`${date}T00:00:00Z`).getUTCDay();
+  const start = addDays(date, -((dow + 6) % 7));
+  return { start, end: addDays(start, 6) };
+}

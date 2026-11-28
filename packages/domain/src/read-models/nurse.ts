@@ -45,7 +45,13 @@ export interface NurseProfileSource {
   readonly taxFormsComplete: boolean;
   readonly benchHoldReason: string | null;
   readonly zone: { readonly name: string } | null;
-  readonly portalAccount: { readonly email: string; readonly phone: string | null };
+  readonly portalAccount: {
+    readonly email: string;
+    readonly phone: string | null;
+    readonly pendingEmail: string | null;
+    readonly emailConsent: boolean;
+    readonly smsConsent: boolean;
+  };
 }
 
 export interface NurseProfileDto {
@@ -55,7 +61,12 @@ export interface NurseProfileDto {
   readonly roleTier: NurseRoleTier;
   readonly stage: NurseStage;
   readonly email: string;
+  /** N-1.3: a new email address awaiting verification. */
+  readonly pendingEmail: string | null;
   readonly phone: string | null;
+  /** Privacy boundary #7: alerts go by email / SMS only with consent. */
+  readonly emailConsent: boolean;
+  readonly smsConsent: boolean;
   readonly zone: string | null;
   readonly languages: string[];
   readonly specialties: string[];
@@ -94,7 +105,10 @@ export function toNurseProfileDto(src: NurseProfileSource): NurseProfileDto {
     roleTier: src.roleTier,
     stage: src.stage,
     email: src.portalAccount.email,
+    pendingEmail: src.portalAccount.pendingEmail,
     phone: src.portalAccount.phone,
+    emailConsent: src.portalAccount.emailConsent,
+    smsConsent: src.portalAccount.smsConsent,
     zone: src.zone ? src.zone.name : null,
     languages: [...src.languages],
     specialties: [...src.specialties],
@@ -114,6 +128,8 @@ export function toNurseProfileDto(src: NurseProfileSource): NurseProfileDto {
 export interface NurseCredentialSource {
   readonly type: CredentialType;
   readonly status: CredentialStatus;
+  /** A newer document awaits staff review while the current one stays valid. */
+  readonly renewalPending: boolean;
   readonly issuedOn: Date | null;
   readonly expiresOn: Date | null;
   readonly rejectionReason: string | null;
@@ -129,6 +145,7 @@ export interface NurseCredentialSource {
 export interface NurseCredentialDto {
   readonly type: CredentialType;
   readonly status: CredentialStatus;
+  readonly renewalPending: boolean;
   readonly issuedOn: string | null;
   readonly expiresOn: string | null;
   readonly rejectionReason: string | null;
@@ -146,6 +163,7 @@ export function toNurseCredentialDto(src: NurseCredentialSource): NurseCredentia
   return {
     type: src.type,
     status: src.status,
+    renewalPending: src.renewalPending,
     issuedOn: dateOnly(src.issuedOn),
     expiresOn: dateOnly(src.expiresOn),
     rejectionReason: src.rejectionReason,

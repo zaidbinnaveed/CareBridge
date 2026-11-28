@@ -26,11 +26,21 @@ export interface Integrations {
   readonly backgroundCheck: BackgroundCheckProvider;
 }
 
+export interface FakeIntegrationsOptions {
+  /** Where the fake e-signature sends signers (an in-app fake signing page). */
+  readonly signingBaseUrl?: string;
+}
+
+export type FakeIntegrations = ReturnType<typeof createFakeIntegrations>;
+
 /** The fakes, with direct access to their control methods for tests and the dev page. */
-export function createFakeIntegrations(clock: Clock = systemClock) {
+export function createFakeIntegrations(
+  clock: Clock = systemClock,
+  options: FakeIntegrationsOptions = {},
+) {
   const messaging = new FakeMessaging(clock);
   const fakes = {
-    eSignature: new FakeESignature(clock),
+    eSignature: new FakeESignature(clock, options.signingBaseUrl),
     clinicalRecord: new FakeClinicalRecordSystem(clock),
     payoutRail: new FakePayoutRail(clock),
     messaging,

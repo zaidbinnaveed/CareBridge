@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CLINICAL_KEYWORDS,
   clinicalKeywordsInIdentifier,
+  clinicalKeywordsInText,
   identifierWords,
 } from './clinical-keywords.ts';
 
@@ -67,5 +68,22 @@ describe('clinicalKeywordsInIdentifier', () => {
       expect(k).not.toMatch(/\s{2,}/);
     }
     expect(new Set(CLINICAL_KEYWORDS).size).toBe(CLINICAL_KEYWORDS.length);
+  });
+});
+
+describe('clinicalKeywordsInText (privacy boundary #2 soft warning)', () => {
+  it('finds single words and phrases regardless of case and punctuation', () => {
+    expect(clinicalKeywordsInText('Gave MEDS at 9; blood-pressure fine.')).toEqual(
+      expect.arrayContaining(['meds', 'blood pressure']),
+    );
+  });
+  it('does not match inside longer words', () => {
+    expect(clinicalKeywordsInText('Collaborated with the labrador owner')).toEqual([]);
+  });
+  it('returns nothing for operational text', () => {
+    expect(clinicalKeywordsInText('Parked on the street; side door code changed.')).toEqual([]);
+  });
+  it('uses a configured list instead of the default', () => {
+    expect(clinicalKeywordsInText('the parcel arrived', ['parcel'])).toEqual(['parcel']);
   });
 });

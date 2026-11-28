@@ -77,7 +77,13 @@ const profile: NurseProfileSource = {
   taxFormsComplete: true,
   benchHoldReason: 'CPR certification expired',
   zone: { name: 'North' },
-  portalAccount: { email: 'bella@nurse.test', phone: '+1-555-0106' },
+  portalAccount: {
+    email: 'bella@nurse.test',
+    phone: '+1-555-0106',
+    pendingEmail: null,
+    emailConsent: true,
+    smsConsent: false,
+  },
 };
 
 const credential: NurseCredentialSource = {
@@ -86,6 +92,7 @@ const credential: NurseCredentialSource = {
   issuedOn: t('2026-01-01T00:00:00Z'),
   expiresOn: t('2028-01-01T00:00:00Z'),
   rejectionReason: null,
+  renewalPending: false,
   documents: [
     {
       id: 'd-1',
@@ -187,7 +194,10 @@ const EXPECTED_KEYS: Record<keyof typeof SERIALIZERS, string[]> = {
     'roleTier',
     'stage',
     'email',
+    'pendingEmail',
     'phone',
+    'emailConsent',
+    'smsConsent',
     'zone',
     'languages',
     'specialties',
@@ -206,6 +216,7 @@ const EXPECTED_KEYS: Record<keyof typeof SERIALIZERS, string[]> = {
     'issuedOn',
     'expiresOn',
     'rejectionReason',
+    'renewalPending',
     'documents',
     'documents[].id',
     'documents[].filename',

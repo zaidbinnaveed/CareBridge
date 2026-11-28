@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { SystemSettingsError, defaultSystemSettingRows, parseSystemSettings } from './settings.ts';
+import {
+  SystemSettingsError,
+  defaultSystemSettingRows,
+  isValidPostalCode,
+  parseSystemSettings,
+  unresolvedSettings,
+} from './settings.ts';
 
 describe('system settings', () => {
   it('defaults the business time zone to Asia/Karachi', () => {
@@ -18,7 +24,32 @@ describe('system settings', () => {
       nteNotifyThresholdPct: 80,
       credentialAlertThresholdsDays: [60, 30, 14],
       clinicalKeywords: expect.arrayContaining(['diagnosis', 'clinical note']),
+      currency: null,
+      postalCodePattern: String.raw`^\d{5}$`,
+      surchargeMultiplierPct: { HOLIDAY: 100, RUSH: 100 },
+      authMaxFailedAttempts: 5,
+      authLockoutMinutes: 15,
+      authSessionIdleMinutes: 30,
+      authSessionAbsoluteHours: 12,
     });
+  });
+
+  it('leaves the currency unset by default and flags it (Pakistan vs US is open)', () => {
+    const settings = parseSystemSettings(defaultSystemSettingRows());
+    expect(settings.currency).toBeNull();
+    expect(unresolvedSettings(settings)).toEqual(['money.currency']);
+    const set = defaultSystemSettingRows().map((r) =>
+      r.key === 'money.currency' ? { ...r, value: 'PKR' } : r,
+    );
+    expect(unresolvedSettings(parseSystemSettings(set))).toEqual([]);
+  });
+
+  it('checks postal codes against the configured pattern', () => {
+    const settings = parseSystemSettings(defaultSystemSettingRows());
+    expect(isValidPostalCode('10001', settings)).toBe(true);
+    expect(isValidPostalCode('54000', settings)).toBe(true);
+    expect(isValidPostalCode('1000', settings)).toBe(false);
+    expect(isValidPostalCode('SW1A 1AA', { postalCodePattern: '^[A-Z0-9 ]{5,8}$' })).toBe(true);
   });
 
   it('reads values from the rows, not the defaults', () => {
@@ -40,6 +71,12 @@ describe('system settings', () => {
     ['nte.notifyThresholdPct', 120],
     ['credential.alertThresholdsDays', []],
     ['privacy.clinicalKeywords', ['']],
+    ['money.currency', 'usd'],
+    ['money.currency', 'DOLLARS'],
+    ['address.postalCodePattern', '('],
+    ['pay.surchargeMultiplierPct', { HOLIDAY: 90, RUSH: 100 }],
+    ['pay.surchargeMultiplierPct', { HOLIDAY: 150 }],
+    ['auth.maxFailedAttempts', 0],
   ])('rejects invalid %s = %j', (key, value) => {
     const rows = defaultSystemSettingRows().map((r) => (r.key === key ? { ...r, value } : r));
     expect(() => parseSystemSettings(rows)).toThrow(SystemSettingsError);

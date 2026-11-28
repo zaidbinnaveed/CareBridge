@@ -34,9 +34,13 @@ export class FakeESignature implements ESignatureProvider {
   readonly #envelopes = new Map<string, EnvelopeInfo & { input: CreateEnvelopeInput }>();
   readonly #nextId = idSequence('fake-env');
   readonly #clock: Clock;
+  readonly #signingBaseUrl: string;
 
-  constructor(clock: Clock = systemClock) {
+  constructor(clock: Clock = systemClock, signingBaseUrl = 'https://esign.fake.test/sign') {
     this.#clock = clock;
+    this.#signingBaseUrl = signingBaseUrl.endsWith('/')
+      ? signingBaseUrl.slice(0, -1)
+      : signingBaseUrl;
   }
 
   async createEnvelope(input: CreateEnvelopeInput) {
@@ -48,7 +52,7 @@ export class FakeESignature implements ESignatureProvider {
       signedAt: null,
       input,
     });
-    return { envelopeId, signingUrl: `https://esign.fake.test/sign/${envelopeId}` };
+    return { envelopeId, signingUrl: `${this.#signingBaseUrl}/${envelopeId}` };
   }
 
   async getEnvelope(envelopeId: string): Promise<EnvelopeInfo> {
@@ -64,6 +68,22 @@ export class FakeESignature implements ESignatureProvider {
   }
 
   // --- fake controls (tests and the dev-only page) -------------------------
+
+  /** What the fake signing page shows (never the document body: fakes hold none). */
+  describe(envelopeId: string): {
+    kind: SignableDocumentKind;
+    documentVersion: string;
+    signer: string;
+    status: EnvelopeStatus;
+  } {
+    const e = this.#get(envelopeId);
+    return {
+      kind: e.input.kind,
+      documentVersion: e.input.documentVersion,
+      signer: e.input.signer.name,
+      status: e.status,
+    };
+  }
 
   simulateViewed(envelopeId: string): void {
     this.#transition(envelopeId, 'VIEWED');

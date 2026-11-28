@@ -274,3 +274,17 @@ export function onDocumentationComplete(
 ): TransitionResult<TimesheetStatus> {
   return timesheetMachine.next(status, 'DOCUMENTATION_COMPLETE');
 }
+
+/**
+ * N-5.1: hours prefill from clock events and the nurse only marks them
+ * clinical or non-clinical, so the split must add up to the clocked minutes.
+ */
+export function validateTimesheetSplit(
+  split: TimesheetMinutes,
+  clockedMinutes: number,
+): string | null {
+  const total = split.clinicalMinutes + split.nonClinicalMinutes;
+  return total === clockedMinutes
+    ? null
+    : `clinical + non-clinical minutes (${total}) must equal the clocked time (${clockedMinutes})`;
+}

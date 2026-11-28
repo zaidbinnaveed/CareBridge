@@ -74,6 +74,8 @@ export interface ActionResources {
   /** Payout runs: Billing prepares, executives release. */
   'payout.prepare': Record<string, never>;
   'payout.release': Record<string, never>;
+  /** Set a contractor's hourly rate (row "Contractor pay amounts": CE / OE "Yes"). */
+  'pay.rate.set': Record<string, never>;
   /** Row "Family retainer and invoices" (includes the retainer ledger). */
   'billing.view': { readonly householdId: string };
   'billing.manage': { readonly householdId: string };
@@ -90,6 +92,22 @@ export interface ActionResources {
   'clinicalNote.view': Record<string, never>;
   /** The audit log itself. */
   'auditLog.view': Record<string, never>;
+
+  // --- Minimal Phase 1 staff surface (not rows of the plan's table; see open questions) ---
+  /** Verify or reject credentials and tax forms, and move a nurse through onboarding stages. */
+  'nurse.credential.verify': Record<string, never>;
+  /** BR-9: review a variance Exception (accept it as is). */
+  'timesheet.exception.review': Record<string, never>;
+  /** N-4.5: review a geolocation exception on an episode the coordinator owns. */
+  'geoException.review': { readonly coordinatorId: string | null };
+  /** Ops tasks (handoff, credential impact, geo exception, re-staffing...). */
+  'task.view': Record<string, never>;
+  'task.work': Record<string, never>;
+  /** Staff side of an episode team channel. */
+  'channel.view': { readonly coordinatorId: string | null };
+  'channel.post': { readonly coordinatorId: string | null };
+  /** Phase 1 only: flip the fake vendors' states (never exists with real vendors). */
+  'fakeVendor.control': Record<string, never>;
 }
 
 export type Action = keyof ActionResources;
@@ -114,12 +132,21 @@ export const ACTIONS = [
   'pay.view',
   'payout.prepare',
   'payout.release',
+  'pay.rate.set',
   'billing.view',
   'billing.manage',
   'assessmentRecording.view',
   'patient.view',
   'clinicalNote.view',
   'auditLog.view',
+  'nurse.credential.verify',
+  'timesheet.exception.review',
+  'geoException.review',
+  'task.view',
+  'task.work',
+  'channel.view',
+  'channel.post',
+  'fakeVendor.control',
 ] as const satisfies readonly Action[];
 
 /** How much of a record the actor may see, where the table distinguishes levels. */
@@ -301,6 +328,7 @@ const RULES: Rules = {
   'payout.prepare': (a, r) =>
     staff(a, r, { BILLING: always(), CLINICAL_EXEC: always(), OPS_EXEC: always() }),
   'payout.release': (a, r) => staff(a, r, { CLINICAL_EXEC: always(), OPS_EXEC: always() }),
+  'pay.rate.set': (a, r) => staff(a, r, { CLINICAL_EXEC: always(), OPS_EXEC: always() }),
 
   // Family retainer and invoices: CE Yes | OE Yes | CC read only | Billing read | Auditor read |
   // Family own household
@@ -350,6 +378,45 @@ const RULES: Rules = {
 
   // Audit log: Auditor.
   'auditLog.view': (a, r) => staff(a, r, { AUDITOR: always('READ_ONLY') }),
+
+  // --- Minimal Phase 1 staff surface ------------------------------------------------
+  // Credential verification sits with the executives who also force holds (open question:
+  // should Care Coordinators or Medical Assistants verify documents too?).
+  'nurse.credential.verify': (a, r) => staff(a, r, { CLINICAL_EXEC: always(), OPS_EXEC: always() }),
+  // BR-9: "sends the timesheet to Exception for Care Coordinator review".
+  'timesheet.exception.review': (a, r) => staff(a, r, { CARE_COORDINATOR: always() }),
+  // N-4.5: the exception "creates a Task for the Care Coordinator" (of that episode).
+  'geoException.review': (a, r) => staff(a, r, { CARE_COORDINATOR: ifAssignedCoordinator() }),
+  'task.view': (a, r) =>
+    staff(a, r, {
+      CLINICAL_EXEC: always(),
+      OPS_EXEC: always(),
+      CARE_COORDINATOR: always(),
+      MEDICAL_ASSISTANT: always(),
+      AUDITOR: always('READ_ONLY'),
+    }),
+  'task.work': (a, r) =>
+    staff(a, r, {
+      CLINICAL_EXEC: always(),
+      OPS_EXEC: always(),
+      CARE_COORDINATOR: always(),
+      MEDICAL_ASSISTANT: always(),
+    }),
+  'channel.view': (a, r) =>
+    staff(a, r, {
+      CLINICAL_EXEC: always(),
+      OPS_EXEC: always(),
+      CARE_COORDINATOR: ifAssignedCoordinator(),
+      AUDITOR: always('READ_ONLY'),
+    }),
+  'channel.post': (a, r) =>
+    staff(a, r, {
+      CLINICAL_EXEC: always(),
+      OPS_EXEC: always(),
+      CARE_COORDINATOR: ifAssignedCoordinator(),
+    }),
+  'fakeVendor.control': (a, r) =>
+    staff(a, r, { CLINICAL_EXEC: always(), OPS_EXEC: always(), CARE_COORDINATOR: always() }),
 };
 
 // ---------------------------------------------------------------------------

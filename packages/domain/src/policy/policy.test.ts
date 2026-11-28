@@ -55,12 +55,21 @@ const IN_SCOPE: { [A in Action]: ActionResources[A] } = {
   'pay.view': { nurseId: 'n-1' },
   'payout.prepare': {},
   'payout.release': {},
+  'pay.rate.set': {},
   'billing.view': { householdId: 'hh-1' },
   'billing.manage': { householdId: 'hh-1' },
   'assessmentRecording.view': {},
   'patient.view': { householdId: 'hh-1', currentNurseIds: ['n-1'], referringPartnerId: 'p-1' },
   'clinicalNote.view': {},
   'auditLog.view': {},
+  'nurse.credential.verify': {},
+  'timesheet.exception.review': {},
+  'geoException.review': { coordinatorId: 'cc-1' },
+  'task.view': {},
+  'task.work': {},
+  'channel.view': { coordinatorId: 'cc-1' },
+  'channel.post': { coordinatorId: 'cc-1' },
+  'fakeVendor.control': {},
 };
 
 /** false = denied; true = allowed; a ViewLevel = allowed at that level; 'DUAL' = needs dual approval. */
@@ -196,6 +205,11 @@ const TABLE: { row: string; action: Action; expect: Record<ActorName, Expect> }[
     expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES }),
   },
   {
+    row: 'Contractor pay amounts (set hourly rate)',
+    action: 'pay.rate.set',
+    expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES }),
+  },
+  {
     row: 'Family retainer and invoices (view)',
     action: 'billing.view',
     expect: none({
@@ -233,6 +247,58 @@ const TABLE: { row: string; action: Action; expect: Record<ActorName, Expect> }[
   },
   { row: 'Clinical note text', action: 'clinicalNote.view', expect: none({}) },
   { row: 'Audit log', action: 'auditLog.view', expect: none({ Auditor: RO }) },
+  // Minimal Phase 1 staff surface (master plan "Minimal staff surface needed in Phase 1").
+  {
+    row: 'Staff: verify credentials and move nurse stages',
+    action: 'nurse.credential.verify',
+    expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES }),
+  },
+  {
+    row: 'Staff: review a variance Exception (BR-9)',
+    action: 'timesheet.exception.review',
+    expect: none({ 'Care Coord.': YES }),
+  },
+  {
+    row: 'Staff: review geolocation exceptions (N-4.5)',
+    action: 'geoException.review',
+    expect: none({ 'Care Coord.': YES }),
+  },
+  {
+    row: 'Staff: ops tasks',
+    action: 'task.view',
+    expect: none({
+      'Clinical Exec': YES,
+      'Ops Exec': YES,
+      'Care Coord.': YES,
+      'Med. Assistant': YES,
+      Auditor: RO,
+    }),
+  },
+  {
+    row: 'Staff: work ops tasks',
+    action: 'task.work',
+    expect: none({
+      'Clinical Exec': YES,
+      'Ops Exec': YES,
+      'Care Coord.': YES,
+      'Med. Assistant': YES,
+    }),
+  },
+  {
+    row: 'Staff: episode channel (read)',
+    action: 'channel.view',
+    expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES, 'Care Coord.': YES, Auditor: RO }),
+  },
+  {
+    row: 'Staff: episode channel (post)',
+    action: 'channel.post',
+    expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES, 'Care Coord.': YES }),
+  },
+  {
+    row: 'Staff: fake vendor controls (Phase 1 only)',
+    action: 'fakeVendor.control',
+    expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES, 'Care Coord.': YES }),
+  },
 ];
 
 describe('Roles, portals and permissions table', () => {
@@ -301,6 +367,13 @@ describe('Billing and Auditor (owner decision 2026-11-27)', () => {
       'payout.prepare',
       'payout.release',
       'billing.manage',
+      'nurse.credential.verify',
+      'timesheet.exception.review',
+      'geoException.review',
+      'channel.post',
+      'fakeVendor.control',
+      'task.work',
+      'pay.rate.set',
     ];
     for (const action of writes) {
       expect(can(auditor, action, IN_SCOPE[action] as never), action).toBe(false);
@@ -408,6 +481,20 @@ describe('scope checks (records outside the actor’s scope)', () => {
     ).toBe(false);
     expect(can(partner, 'billing.view', { householdId: 'hh-1' })).toBe(false);
     expect(can(partner, 'pay.view', { nurseId: 'n-1' })).toBe(false);
+  });
+});
+
+describe('scope: staff surface actions tied to the assigned coordinator', () => {
+  const cc = staffActor('CARE_COORDINATOR', 'cc-1');
+  it('a coordinator reviews geolocation exceptions only on episodes they coordinate', () => {
+    expect(can(cc, 'geoException.review', { coordinatorId: 'cc-1' })).toBe(true);
+    expect(can(cc, 'geoException.review', { coordinatorId: 'cc-2' })).toBe(false);
+    expect(can(cc, 'geoException.review', { coordinatorId: null })).toBe(false);
+  });
+  it('a coordinator reads and posts to channels only on episodes they coordinate', () => {
+    expect(can(cc, 'channel.view', { coordinatorId: 'cc-2' })).toBe(false);
+    expect(can(cc, 'channel.post', { coordinatorId: 'cc-2' })).toBe(false);
+    expect(can(cc, 'channel.post', { coordinatorId: 'cc-1' })).toBe(true);
   });
 });
 

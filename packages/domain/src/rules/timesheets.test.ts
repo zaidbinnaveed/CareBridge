@@ -11,6 +11,7 @@ import {
   recordApproval,
   requiredApprovalSteps,
   submitTimesheet,
+  validateTimesheetSplit,
   type ApprovalRecord,
   type ApprovalState,
 } from './timesheets.ts';
@@ -387,5 +388,16 @@ describe('BR-10 three-step approval chain', () => {
         ).ok,
       ).toBe(false);
     }
+  });
+});
+
+describe('N-5.1 timesheet split', () => {
+  it('must add up to the clocked minutes', () => {
+    expect(validateTimesheetSplit({ clinicalMinutes: 300, nonClinicalMinutes: 180 }, 480)).toBe(
+      null,
+    );
+    expect(validateTimesheetSplit({ clinicalMinutes: 500, nonClinicalMinutes: 0 }, 480)).toMatch(
+      /must equal/,
+    );
   });
 });

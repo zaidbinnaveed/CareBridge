@@ -139,3 +139,28 @@ export function evaluateClockOut(
   }
   return { allowed: blocks.length === 0, blocks, distanceM: geo.distanceM, missingItems };
 }
+
+/**
+ * N-4.4: the relief shift for a replacement-required shift is the next
+ * non-cancelled shift on the same episode, starting after this one starts and
+ * no later than this one ends (back-to-back or overlapping cover).
+ */
+export function findReliefShift<
+  S extends {
+    readonly id: string;
+    readonly startsAt: Date;
+    readonly endsAt: Date;
+    readonly status: string;
+  },
+>(current: S, episodeShifts: readonly S[]): S | null {
+  const candidates = episodeShifts
+    .filter(
+      (s) =>
+        s.id !== current.id &&
+        s.status !== 'CANCELLED' &&
+        s.startsAt.getTime() > current.startsAt.getTime() &&
+        s.startsAt.getTime() <= current.endsAt.getTime(),
+    )
+    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+  return candidates[0] ?? null;
+}

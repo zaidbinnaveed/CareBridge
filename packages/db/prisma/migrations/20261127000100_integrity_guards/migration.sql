@@ -126,3 +126,13 @@ ALTER TABLE "ClockEvent"
 ALTER TABLE "ConfigChangeRequest"
   ADD CONSTRAINT "ConfigChangeRequest_reviewer_differs"
   CHECK ("reviewedById" IS NULL OR "reviewedById" <> "proposedById");
+
+-- Tax-form uploads: same limits as credential documents (N-2.2, N-2.5).
+ALTER TABLE "TaxFormDocument"
+  ADD CONSTRAINT "TaxFormDocument_size" CHECK ("sizeBytes" > 0 AND "sizeBytes" <= 10485760),
+  ADD CONSTRAINT "TaxFormDocument_mime"
+    CHECK ("mimeType" IN ('application/pdf', 'image/jpeg', 'image/png'));
+
+-- A credential document's expiry follows its issue date (N-2.2).
+ALTER TABLE "CredentialDocument"
+  ADD CONSTRAINT "CredentialDocument_dates" CHECK ("expiresOn" > "issuedOn");

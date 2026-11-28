@@ -265,3 +265,46 @@ unchanged and green.
 
 Resolved: business time zone is `Asia/Karachi` (stored in SystemSetting); intensity
 `SCHEDULED_HOURS` / `ROUND_THE_CLOCK` confirmed; IDs are uncapped.
+
+## Phase 1 run (2026-11-28)
+
+### Packages added in this run
+
+| Package | Version | Licence | Why | Install scripts |
+| --- | --- | --- | --- | --- |
+| zod | 4.6.7 | MIT | Shared input schemas (approved by the owner) | none |
+
+### Stage 1: repositories, services, API (in-memory, no database)
+
+- **New package `packages/app`** (`@carebridge/app`): repository interfaces for every Phase 1
+  aggregate (`src/repositories.ts`), in-memory implementations (`src/memory/store.ts`), the
+  application services (`src/services/*`) and the in-memory development seed. The plan lists four
+  packages; this fifth one holds the layer between the pure rules and the web app so that the
+  Prisma repositories (Stage 6) can implement the same interfaces. Logged as a structure note.
+  - The in-memory store enforces what the database will: unique keys, one current assignment per
+    shift, the 8-16 h CHECK, an append-only audit log, and atomic transactions (snapshot and
+    rollback, serialized; nested calls join the outer transaction).
+  - Every service write runs in a transaction with its audit entry. A test harness proxies the
+    repositories and fails any service call that writes without auditing.
+- **Shared Zod schemas** in `packages/domain/src/schemas` (`@carebridge/domain/schemas`). Every
+  object schema is strict: unknown keys (e.g. a smuggled `diagnosis`) are rejected.
+- **New domain rules**: free-text clinical keyword matching, pay calculation, Mon-Sun pay
+  periods, relief-shift selection (N-4.4), timesheet split = clocked minutes (N-5.1).
+- **New settings** (SystemSetting): `money.currency` (default UNSET, flagged; payout release
+  refuses until it is set), `address.postalCodePattern` (default 5 digits), surcharge
+  multipliers (default 100 % = no uplift), and the auth lockout/session tunables.
+- **New policy actions** for the minimal staff surface (tested per role): credential
+  verification, variance review, geolocation-exception review, tasks, staff channel, fake-vendor
+  controls, setting a contractor's hourly rate.
+- **Schema**: `CredentialDocument` gained `issuedOn`, `expiresOn`, `reviewedAt` (a renewal keeps
+  the verified credential valid until staff review the new document) and a dates CHECK.
+- **API**: `/api/nurse/*` (19 handlers) and `/api/staff/*` (22 handlers), Zod-validated, answering
+  whitelisted DTOs; errors map to 400/401/403/404/409/422. Another nurse's records answer 404 so
+  nothing can be enumerated.
+- **Fake e-signature** signs on an in-app page (`/dev/fake-esign/:id`), which then runs the same
+  sync a vendor callback would.
+- **PHI must-fix closed**: `apps/web/scripts/serve.ts` reads the same `.env` files Next would and
+  evaluates the Go-Live Gate before starting Next, so with `ALLOW_REAL_PHI=true` nothing listens.
+  `dev`, `build`, `start` and the Playwright web server use it; `next.config.ts` keeps its check as
+  a second line of defence. `serve.test.ts` proves the port never opens.
+- Stage 1 used a development-only fake session cookie; Stage 2 replaces it with real auth.

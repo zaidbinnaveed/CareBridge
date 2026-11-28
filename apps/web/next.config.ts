@@ -12,7 +12,12 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Don't let `next dev` write apps/web/AGENTS.md; agent guidance lives in the root CLAUDE.md.
   agentRules: false,
-  transpilePackages: ['@carebridge/domain', '@carebridge/ui'],
+  transpilePackages: [
+    '@carebridge/app',
+    '@carebridge/domain',
+    '@carebridge/integrations',
+    '@carebridge/ui',
+  ],
 };
 
 export default nextConfig;

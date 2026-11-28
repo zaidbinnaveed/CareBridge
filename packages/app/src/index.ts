@@ -1,0 +1,28 @@
+// @carebridge/app: repositories, application services and auth. Route
+// handlers and screens call these services; the services call the pure rules
+// in @carebridge/domain and never re-implement them.
+export * from './app.ts';
+export * from './audit.ts';
+export * from './context.ts';
+export * from './errors.ts';
+export * from './records.ts';
+export * from './repositories.ts';
+export { MemoryStore } from './memory/store.ts';
+export {
+  SEED_EPISODES,
+  SEED_NURSES,
+  SEED_STAFF,
+  seedMemoryStore,
+  type SeedAuth,
+} from './memory/seed.ts';
+export * as auditLog from './services/audit-log.ts';
+export * as channel from './services/channel.ts';
+export * as credentialExpiry from './services/credential-expiry.ts';
+export * as emailVerification from './services/email-verification.ts';
+export * as onboarding from './services/onboarding.ts';
+export * as payouts from './services/payouts.ts';
+export * as shifts from './services/shifts.ts';
+export * as staffNurses from './services/staff-nurses.ts';
+export * as tasks from './services/tasks.ts';
+export * as timesheets from './services/timesheets.ts';
+export { renderTextPdf } from './documents/pdf.ts';

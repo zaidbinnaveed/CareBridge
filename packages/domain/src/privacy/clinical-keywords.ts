@@ -121,3 +121,24 @@ export function clinicalKeywordsInIdentifier(
   const words = identifierWords(identifier);
   return keywords.filter((k) => containsPhrase(words, k.split(' ')));
 }
+
+/** Splits free text into lowercase words (letters and digits only). */
+export function textWords(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+}
+
+/**
+ * Privacy boundary #2: clinical keywords found in free text (channel messages,
+ * handoff notes, family messages). This drives a SOFT warning that is shown
+ * to the author and logged; it never blocks the message.
+ */
+export function clinicalKeywordsInText(
+  text: string,
+  keywords: readonly string[] = CLINICAL_KEYWORDS,
+): string[] {
+  const words = textWords(text);
+  return keywords.filter((k) => containsPhrase(words, textWords(k)));
+}
