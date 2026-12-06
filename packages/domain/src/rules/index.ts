@@ -17,3 +17,4 @@ export * from './nurse-onboarding.ts';
 export * from './payouts.ts';
 export * from './shifts.ts';
 export * from './timesheets.ts';
+export * from './nurse-availability.ts';

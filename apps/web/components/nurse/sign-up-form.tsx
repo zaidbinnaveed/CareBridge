@@ -1,12 +1,13 @@
 'use client';
 import { nurseSignUpSchema } from '@carebridge/domain/schemas';
-import { Alert, Button, Checkbox, Field, Input, Select } from '@carebridge/ui';
+import { Alert, Checkbox, Field, Input, Select } from '@carebridge/ui';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
+import { FlowSubmit } from '@/components/uiverse-actions';
 import { api } from '@/lib/api';
 
 /** Applicant sign-up; validated with the same Zod schema as the API. */
-export function SignUpForm() {
+export function SignUpForm({ localInbox = false }: { localInbox?: boolean }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
@@ -42,18 +43,28 @@ export function SignUpForm() {
     return (
       <Alert tone="success" title="Check your email">
         <p>
-          We sent a confirmation link to {done}. Open it, then{' '}
+          If this address can register, a confirmation link will arrive at {done}. Open it, then{' '}
           <Link className="font-semibold underline" href="/nurse/sign-in">
             sign in
           </Link>
           .
         </p>
+        {localInbox ? (
+          <a
+            href="http://127.0.0.1:8025"
+            target="_blank"
+            rel="noreferrer"
+            className="font-semibold underline"
+          >
+            Open local demo inbox
+          </a>
+        ) : null}
       </Alert>
     );
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4" noValidate>
+    <form onSubmit={submit} className="care-application" noValidate>
       {failure ? <Alert tone="danger">{failure}</Alert> : null}
       <Field id="legalName" label="Legal name" error={errors.legalName ?? null}>
         <Input id="legalName" name="legalName" autoComplete="name" hasError={!!errors.legalName} />
@@ -79,7 +90,13 @@ export function SignUpForm() {
         <Input id="phone" name="phone" type="tel" autoComplete="tel" hasError={!!errors.phone} />
       </Field>
       <Field id="roleTier" label="Role" error={errors.roleTier ?? null}>
-        <Select id="roleTier" name="roleTier" defaultValue="">
+        <Select
+          id="roleTier"
+          name="roleTier"
+          defaultValue=""
+          aria-invalid={!!errors.roleTier || undefined}
+          aria-describedby={errors.roleTier ? 'roleTier-error' : undefined}
+        >
           <option value="" disabled>
             Choose your role
           </option>
@@ -111,9 +128,7 @@ export function SignUpForm() {
         />
         <Checkbox name="smsConsent" label="Text me" />
       </fieldset>
-      <Button type="submit" block busy={busy}>
-        Create account
-      </Button>
+      <FlowSubmit busy={busy}>Create account</FlowSubmit>
     </form>
   );
 }

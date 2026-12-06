@@ -112,3 +112,75 @@ How to read the tables:
   delivery and audit entries persist in PostgreSQL.
 - Playwright uses test-mode sessions for staff and setup. AC-1, the keyboard test and
   N-1.1 exercise user sign-in and MFA through the app.
+
+## Phase 1 demo audit
+
+Reviewed against `master-plan.md` and the supplied PDF copy. The grid above describes the
+original Phase 1 acceptance run. The following checks distinguish the demo from production.
+
+| Plan area             | Demo coverage                                                                                                                                                                      |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M0 to M3              | Workspace, migrations, fictional seed, email/password, authenticator MFA, role and record scope, audit, and fake vendor adapters                                                   |
+| N-1                   | Application, email confirmation, mandatory authenticator MFA, profile, weekly availability, staff-managed zone/languages, contractor and privacy signatures                        |
+| N-2                   | Credential uploads, private executive review downloads, review outcomes, 60/30/14-day alerts, bench holds and tax-form review                                                      |
+| N-3 and N-4           | Schedule, limited patient details, operational channel with keyword warning, geofence checks, checklist, relief handover and exceptions                                            |
+| N-5 and N-6           | Timesheets, role-specific approvals, documentation hold, payout holds and fake settlement, and remittance PDFs                                                                     |
+| Minimal staff surface | Executive nurse and credential management, current availability, coordinator-owned assignments and exceptions, approval chain, billing and payout workflows, and Auditor-only logs |
+
+### Identity and demo access
+
+Nurse registration creates a PostgreSQL UUID for `NurseProfile.id`. The separate login
+account has its own UUID in `PortalAccount.id` and the relationship lives in
+`NurseProfile.portalAccountId`. The profile ID is visible to the nurse and to authorized
+staff in the nurse detail view. Signup audits use the profile ID as the entity ID.
+
+The local PostgreSQL-backed development app captures confirmation email in Mailpit
+at `http://127.0.0.1:8025`. Signup presents a link to the local inbox. Confirmation still
+uses a single-use token stored as a hash, and opening the link only displays the confirmation
+screen. The user confirms it explicitly. Automated tests continue to use an isolated fake outbox.
+
+Google sign-in is outside N-1.1. The approved Phase 1 MFA method is authenticator-app
+TOTP. Real provider email, SMS MFA and any future Google sign-in require a separate
+provider and security decision.
+
+### Staff access
+
+- Clinical and Operations Executives can review and download credentials and tax forms,
+  change scheduling tags, put nurses on hold or make them inactive, and view staffing
+  availability. Clinical and Operations approval decisions remain separate.
+- Availability is a snapshot for the business time zone. It combines Bench Approved status,
+  a nurse's declared weekly hours and active shift assignments. Missing hours, outside
+  hours and existing assignments are shown separately.
+- Care Coordinators assign shifts on their episodes and manage exceptions and final
+  timesheet sign-off. Billing prepares payouts and the authorized executive releases them.
+- The Auditor opens `/admin/audit` to see the append-only audit trail. The role is read-only.
+  Executive credentials do not grant audit-log access under the approved policy.
+
+### Privacy and release gates
+
+The schema excludes clinical-detail fields. Portal responses use scoped, allowlisted
+read models. Operational messaging has a configurable clinical-keyword warning.
+Reviewer downloads are staff-only, bound to the owning nurse, audited and served without
+cache permission. The automated authorization suite checks that another nurse cannot read
+someone else's records and that nurse or anonymous sessions cannot access staff endpoints.
+
+Use synthetic data for client demonstrations. The consent checks, access controls and
+tests are evidence for specific behaviors. They are not a security certification. Production
+transport and storage encryption, durable private object storage and expiring signed URLs,
+live vendor integrations, jurisdiction review, agreements, security assessment and load
+testing remain Phase 6 work. The real-patient-data startup gate remains in place. Full
+Operations, Admin management, Family and Partner features belong to their respective
+later phases.
+
+### Deployment identity and email
+
+Before deploying the account flows, configure a production transactional email sender on a
+verified CareBridge sending domain, with SPF, DKIM and DMARC. Connect it to the existing mail
+adapter and verify that signup and email-change confirmations arrive on the public domain.
+
+For Google sign-in, configure a Google Cloud OAuth web client and consent screen for the
+deployment domain. Register the exact HTTPS callback URL after the Google sign-in route is
+implemented. Store credentials in the deployment secret store. Link Google accounts by
+verified identity without creating staff roles through public signup, and preserve CareBridge's
+role and MFA controls. Google sign-in credentials and transactional-email credentials are
+separate. See the [Google OpenID Connect setup guide](https://developers.google.com/identity/openid-connect/openid-connect).

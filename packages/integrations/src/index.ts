@@ -5,7 +5,7 @@ import { FakeBackgroundCheck, type BackgroundCheckProvider } from './background-
 import { FakeClinicalRecordSystem, type ClinicalRecordSystem } from './clinical-record.ts';
 import { FakeESignature, type ESignatureProvider } from './e-signature.ts';
 import { FakeFileStorage, type FileStorage } from './file-storage.ts';
-import { ConsentGuardedMessenger, FakeMessaging } from './messaging.ts';
+import { ConsentGuardedMessenger, FakeMessaging, type EmailSender } from './messaging.ts';
 import { FakePayoutRail, type PayoutRail } from './payout-rail.ts';
 import { systemClock, type Clock } from './support.ts';
 
@@ -29,6 +29,7 @@ export interface Integrations {
 export interface FakeIntegrationsOptions {
   /** Where the fake e-signature sends signers (an in-app fake signing page). */
   readonly signingBaseUrl?: string;
+  readonly emailSender?: EmailSender;
 }
 
 export type FakeIntegrations = ReturnType<typeof createFakeIntegrations>;
@@ -51,7 +52,7 @@ export function createFakeIntegrations(
     eSignature: fakes.eSignature,
     clinicalRecord: fakes.clinicalRecord,
     payoutRail: fakes.payoutRail,
-    messenger: new ConsentGuardedMessenger(messaging, messaging),
+    messenger: new ConsentGuardedMessenger(messaging, options.emailSender ?? messaging),
     fileStorage: fakes.fileStorage,
     backgroundCheck: fakes.backgroundCheck,
   };

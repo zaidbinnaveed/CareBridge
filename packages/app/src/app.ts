@@ -4,7 +4,7 @@
  * repository interfaces: in-memory (unit tests, no database) and Postgres
  * (Stage 6: local development, the e2e suite, later production).
  */
-import { createFakeIntegrations } from '@carebridge/integrations';
+import { createFakeIntegrations, type EmailSender } from '@carebridge/integrations';
 import type { AppDeps, Principal, RequestMeta, ServiceContext } from './context.ts';
 import { NO_REQUEST } from './context.ts';
 import { MemoryStore } from './memory/store.ts';
@@ -15,6 +15,7 @@ import type { DataTables } from './tables.ts';
 export interface AppOptions {
   readonly now?: () => Date;
   readonly appBaseUrl?: string;
+  readonly emailSender?: EmailSender;
   /** 32-byte key for MFA secrets at rest. */
   readonly secretKey: Uint8Array;
   /**
@@ -51,6 +52,7 @@ function depsFor(
   const now = options.now ?? (() => new Date());
   const appBaseUrl = options.appBaseUrl ?? 'http://localhost:3000';
   const { integrations, fakes } = createFakeIntegrations(now, {
+    ...(options.emailSender ? { emailSender: options.emailSender } : {}),
     signingBaseUrl: `${appBaseUrl}/dev/fake-esign`,
   });
   return { repos, integrations, fakes, now, appBaseUrl, secretKey: options.secretKey };

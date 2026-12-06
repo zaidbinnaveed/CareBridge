@@ -112,6 +112,7 @@ export interface NurseRepository extends Writable<NurseProfileRow> {
   get(id: string): Promise<NurseProfileRow | null>;
   findByPortalAccountId(portalAccountId: string): Promise<NurseProfileRow | null>;
   list(): Promise<NurseProfileRow[]>;
+  listZones(): Promise<ZoneRow[]>;
   getZone(id: string): Promise<ZoneRow | null>;
 }
 

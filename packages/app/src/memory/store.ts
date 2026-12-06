@@ -488,6 +488,7 @@ function createMemoryRepositories(s: MemoryStore): Repositories {
       get: async (id) => t.nurses.get(id),
       findByPortalAccountId: async (id) => t.nurses.first((n) => n.portalAccountId === id),
       list: async () => t.nurses.all().sort((a, b) => a.legalName.localeCompare(b.legalName)),
+      listZones: async () => t.zones.all(),
       getZone: async (id) => t.zones.get(id),
     },
     credentials: {

@@ -6,9 +6,10 @@
  * Nurses may tick "remember this device" (owner decision 2026-11-28): later
  * sign-ins on it still need the password but skip the code.
  */
-import { Alert, Button, Checkbox, Field, Input } from '@carebridge/ui';
+import { Alert, Checkbox, Field, Input } from '@carebridge/ui';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
+import { FlowSubmit } from '@/components/uiverse-actions';
 import { api, type ApiError } from '@/lib/api';
 
 type Step = 'password' | 'enrol' | 'code';
@@ -97,9 +98,7 @@ export function SignInForm({ kind, home }: { kind: 'nurse' | 'staff'; home: stri
               required
             />
           </Field>
-          <Button type="submit" block busy={busy}>
-            Continue
-          </Button>
+          <FlowSubmit busy={busy}>Continue</FlowSubmit>
         </form>
       ) : (
         <form key="code-step" onSubmit={submitCode} className="space-y-4" noValidate>
@@ -141,9 +140,7 @@ export function SignInForm({ kind, home }: { kind: 'nurse' | 'staff'; home: stri
               label="Remember this device for 30 days (only on your own phone)"
             />
           ) : null}
-          <Button type="submit" block busy={busy}>
-            Sign in
-          </Button>
+          <FlowSubmit busy={busy}>Sign in</FlowSubmit>
         </form>
       )}
     </div>

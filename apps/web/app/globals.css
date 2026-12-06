@@ -9,64 +9,64 @@
  */
 :root {
   color-scheme: light;
-  --bg: #f6f7f9;
-  --surface: #ffffff;
-  --surface-2: #eef1f5;
-  --fg: #111827;
-  --muted: #4b5563;
-  --border: #d1d5db;
-  --primary: #0b5cad;
-  --primary-fg: #ffffff;
-  --primary-soft: #e3effc;
+  --bg: #f6f5ee;
+  --surface: #fffdf7;
+  --surface-2: #e8ede3;
+  --fg: #202d24;
+  --muted: #4b5a4e;
+  --border: #c8d0c5;
+  --primary: #254b38;
+  --primary-fg: #fffdf7;
+  --primary-soft: #e1ebe0;
   --success: #116b3a;
   --success-soft: #e3f5ea;
   --warning: #8a4b00;
   --warning-soft: #fff2db;
   --danger: #b42318;
   --danger-soft: #fdecea;
-  --ring: #2563eb;
+  --ring: #3a7655;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --bg: #0d1117;
-    --surface: #161b22;
-    --surface-2: #1f2630;
-    --fg: #e6edf3;
-    --muted: #9aa7b4;
-    --border: #30363d;
-    --primary: #58a6ff;
-    --primary-fg: #0d1117;
-    --primary-soft: #132f4c;
+    --bg: #141b16;
+    --surface: #1c271f;
+    --surface-2: #27362d;
+    --fg: #edf1e8;
+    --muted: #b2bcaf;
+    --border: #4a5b4c;
+    --primary: #a5d1ad;
+    --primary-fg: #141b16;
+    --primary-soft: #2c4837;
     --success: #4ac26b;
     --success-soft: #11291b;
     --warning: #e3b341;
     --warning-soft: #2e2410;
     --danger: #ff7b72;
     --danger-soft: #3a1513;
-    --ring: #79c0ff;
+    --ring: #b8e4bf;
   }
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0d1117;
-  --surface: #161b22;
-  --surface-2: #1f2630;
-  --fg: #e6edf3;
-  --muted: #9aa7b4;
-  --border: #30363d;
-  --primary: #58a6ff;
-  --primary-fg: #0d1117;
-  --primary-soft: #132f4c;
+  --bg: #141b16;
+  --surface: #1c271f;
+  --surface-2: #27362d;
+  --fg: #edf1e8;
+  --muted: #b2bcaf;
+  --border: #4a5b4c;
+  --primary: #a5d1ad;
+  --primary-fg: #141b16;
+  --primary-soft: #2c4837;
   --success: #4ac26b;
   --success-soft: #11291b;
   --warning: #e3b341;
   --warning-soft: #2e2410;
   --danger: #ff7b72;
   --danger-soft: #3a1513;
-  --ring: #79c0ff;
+  --ring: #b8e4bf;
 }
 
 @theme inline {

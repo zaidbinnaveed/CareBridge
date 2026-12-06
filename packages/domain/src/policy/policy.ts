@@ -97,6 +97,7 @@ export interface ActionResources {
 
   // --- Minimal Phase 1 staff surface (not rows of the plan's table; see open questions) ---
   /** Verify or reject credentials and tax forms, and move a nurse through onboarding stages. */
+  'nurse.tags.edit': Record<string, never>;
   'nurse.credential.verify': Record<string, never>;
   /** BR-9: review a variance Exception (accept it as is). */
   'timesheet.exception.review': Record<string, never>;
@@ -144,6 +145,7 @@ export const ACTIONS = [
   'patient.view',
   'clinicalNote.view',
   'auditLog.view',
+  'nurse.tags.edit',
   'nurse.credential.verify',
   'timesheet.exception.review',
   'geoException.review',
@@ -390,6 +392,7 @@ const RULES: Rules = {
   // --- Minimal Phase 1 staff surface ------------------------------------------------
   // Credential verification sits with the executives who also force holds (open question:
   // should Care Coordinators or Medical Assistants verify documents too?).
+  'nurse.tags.edit': (a, r) => staff(a, r, { CLINICAL_EXEC: always(), OPS_EXEC: always() }),
   'nurse.credential.verify': (a, r) => staff(a, r, { CLINICAL_EXEC: always(), OPS_EXEC: always() }),
   // BR-9: "sends the timesheet to Exception for Care Coordinator review".
   'timesheet.exception.review': (a, r) => staff(a, r, { CARE_COORDINATOR: always() }),

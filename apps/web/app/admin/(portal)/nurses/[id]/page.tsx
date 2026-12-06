@@ -5,6 +5,7 @@ import { NoAccess, readOrForbidden, staffSettings } from '@/components/staff/acc
 import {
   CredentialReview,
   HourlyRateForm,
+  NurseTagsForm,
   StageDecisions,
   TaxFormReview,
 } from '@/components/staff/nurse-actions';
@@ -29,6 +30,7 @@ export default async function AdminNursePage({ params }: { params: Promise<{ id:
   const roles = ctx.principal.actor.roles;
   const exec = roles.includes('CLINICAL_EXEC') || roles.includes('OPS_EXEC');
 
+  const zones = exec ? await staffNurses.listSchedulingZones(ctx) : [];
   return (
     <>
       <PageHeader
@@ -36,6 +38,9 @@ export default async function AdminNursePage({ params }: { params: Promise<{ id:
         description={`${nurse.displayName} · ${nurse.roleTier} · ${nurse.email}${nurse.phone ? ` · ${nurse.phone}` : ''}`}
         actions={<Badge tone={stage.tone}>{stage.label}</Badge>}
       />
+      <p className="mb-5 break-all text-sm text-muted">
+        Nurse ID <code>{nurse.id}</code>
+      </p>
       <div className="space-y-6">
         {nurse.hold ? (
           <Card>
@@ -58,6 +63,22 @@ export default async function AdminNursePage({ params }: { params: Promise<{ id:
           </Card>
         ) : null}
 
+        <Card className="space-y-3">
+          <CardTitle>Scheduling tags</CardTitle>
+          {exec ? (
+            <NurseTagsForm
+              nurseId={nurse.id}
+              zoneId={nurse.zoneId}
+              languages={nurse.languages}
+              zones={zones}
+            />
+          ) : (
+            <p className="text-sm text-muted">
+              {nurse.zone ?? 'Unassigned'} &middot;{' '}
+              {nurse.languages.join(', ') || 'No languages recorded'}
+            </p>
+          )}
+        </Card>
         <section aria-labelledby="credentials-heading" className="space-y-3">
           <h2 id="credentials-heading" className="text-xl font-semibold">
             Credentials
@@ -89,8 +110,17 @@ export default async function AdminNursePage({ params }: { params: Promise<{ id:
                     <ul className="space-y-1 text-sm">
                       {c.documents.map((d) => (
                         <li key={d.id}>
-                          {d.filename} · {formatLocalDate(d.issuedOn)} to{' '}
-                          {formatLocalDate(d.expiresOn)}
+                          {exec ? (
+                            <a
+                              className="font-semibold underline"
+                              href={`/api/staff/nurses/${nurse.id}/documents/credential/${d.id}`}
+                            >
+                              {d.filename}
+                            </a>
+                          ) : (
+                            d.filename
+                          )}{' '}
+                          · {formatLocalDate(d.issuedOn)} to {formatLocalDate(d.expiresOn)}
                           {d.awaitingReview ? (
                             <span className="ml-1 font-semibold text-warning">awaiting review</span>
                           ) : null}
@@ -129,7 +159,17 @@ export default async function AdminNursePage({ params }: { params: Promise<{ id:
               <ul className="space-y-1 text-sm">
                 {nurse.taxForms.map((d) => (
                   <li key={d.id}>
-                    {d.filename} · {formatDateTime(d.uploadedAt, tz)} ·{' '}
+                    {exec ? (
+                      <a
+                        className="font-semibold underline"
+                        href={`/api/staff/nurses/${nurse.id}/documents/tax-form/${d.id}`}
+                      >
+                        {d.filename}
+                      </a>
+                    ) : (
+                      d.filename
+                    )}{' '}
+                    · {formatDateTime(d.uploadedAt, tz)} ·{' '}
                     {d.status === 'AWAITING_REVIEW'
                       ? 'awaiting review'
                       : d.status === 'VERIFIED'

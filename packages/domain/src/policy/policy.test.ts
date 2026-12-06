@@ -63,6 +63,7 @@ const IN_SCOPE: { [A in Action]: ActionResources[A] } = {
   'patient.view': { householdId: 'hh-1', currentNurseIds: ['n-1'], referringPartnerId: 'p-1' },
   'clinicalNote.view': {},
   'auditLog.view': {},
+  'nurse.tags.edit': {},
   'nurse.credential.verify': {},
   'timesheet.exception.review': {},
   'geoException.review': { coordinatorId: 'cc-1' },
@@ -256,6 +257,11 @@ const TABLE: { row: string; action: Action; expect: Record<ActorName, Expect> }[
   { row: 'Audit log', action: 'auditLog.view', expect: none({ Auditor: RO }) },
   // Minimal Phase 1 staff surface (master plan "Minimal staff surface needed in Phase 1").
   {
+    row: 'Staff: edit nurse zone and language tags',
+    action: 'nurse.tags.edit',
+    expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES }),
+  },
+  {
     row: 'Staff: verify credentials and move nurse stages',
     action: 'nurse.credential.verify',
     expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES }),
@@ -380,6 +386,7 @@ describe('Billing and Auditor (owner decision 2026-11-27)', () => {
       'payout.prepare',
       'payout.release',
       'billing.manage',
+      'nurse.tags.edit',
       'nurse.credential.verify',
       'timesheet.exception.review',
       'geoException.review',

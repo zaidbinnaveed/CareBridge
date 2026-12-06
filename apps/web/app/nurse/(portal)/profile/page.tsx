@@ -44,6 +44,10 @@ export default async function ProfilePage() {
             <dd>{me.legalName}</dd>
           </div>
           <div>
+            <dt className="text-sm text-muted">Nurse ID</dt>
+            <dd className="break-all font-mono text-sm">{me.id}</dd>
+          </div>
+          <div>
             <dt className="text-sm text-muted">Role</dt>
             <dd>{me.roleTier}</dd>
           </div>

@@ -1,7 +1,7 @@
 'use client';
 /** Executive actions on one nurse: credential and tax-form review, hourly rate, stage decisions. */
 import { CREDENTIAL_TYPES, type CredentialType, type NurseStage } from '@carebridge/domain';
-import { Alert, Button, Checkbox, Field, Input, Textarea } from '@carebridge/ui';
+import { Alert, Button, Checkbox, Field, Input, Select, Textarea } from '@carebridge/ui';
 import { useState } from 'react';
 import { CREDENTIAL_TYPE, NURSE_STAGE, labelOf } from '@/lib/labels';
 import { ActionError, useAction } from './use-action';
@@ -238,5 +238,60 @@ export function StageDecisions({ nurseId, stage }: { nurseId: string; stage: Nur
         ) : null}
       </div>
     </div>
+  );
+}
+
+export function NurseTagsForm({
+  nurseId,
+  zoneId,
+  languages,
+  zones,
+}: {
+  nurseId: string;
+  zoneId: string | null;
+  languages: readonly string[];
+  zones: readonly { id: string; name: string }[];
+}) {
+  const { busy, error, run } = useAction();
+  const [saved, setSaved] = useState(false);
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        setSaved(false);
+        void run(`/api/staff/nurses/${nurseId}/tags`, {
+          zoneId: String(form.get('zone') ?? '') || null,
+          languages: String(form.get('languages') ?? '')
+            .split(',')
+            .map((value) => value.trim())
+            .filter(Boolean),
+        }).then((result) => setSaved(result.ok));
+      }}
+    >
+      <ActionError error={error} />
+      {saved ? (
+        <p role="status" className="text-sm font-semibold text-success">
+          Scheduling tags saved.
+        </p>
+      ) : null}
+      <Field id="nurse-zone" label="Zone">
+        <Select id="nurse-zone" name="zone" defaultValue={zoneId ?? ''}>
+          <option value="">Unassigned</option>
+          {zones.map((zone) => (
+            <option key={zone.id} value={zone.id}>
+              {zone.name}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field id="nurse-languages" label="Languages" hint="Separate languages with commas.">
+        <Input id="nurse-languages" name="languages" defaultValue={languages.join(', ')} hasHint />
+      </Field>
+      <Button type="submit" busy={busy}>
+        Save scheduling tags
+      </Button>
+    </form>
   );
 }

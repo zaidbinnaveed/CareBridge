@@ -313,6 +313,17 @@ function staffEndpoints(): Endpoint[] {
     { route: 'staff/nurses', method: 'GET' },
     { route: 'staff/nurses/[id]', method: 'GET', params: { id: ID } },
     {
+      route: 'staff/nurses/[id]/tags',
+      method: 'POST',
+      params: { id: ID },
+      body: { zoneId: null, languages: [] },
+    },
+    {
+      route: 'staff/nurses/[id]/documents/[kind]/[documentId]',
+      method: 'GET',
+      params: { id: ID, kind: 'credential', documentId: ID },
+    },
+    {
       route: 'staff/nurses/[id]/credentials/[type]/review',
       method: 'POST',
       params: { id: ID, type: 'cpr' },

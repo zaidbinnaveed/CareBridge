@@ -1,5 +1,5 @@
 'use client';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 type Theme = 'system' | 'light' | 'dark';
 const NEXT: Record<Theme, Theme> = { system: 'light', light: 'dark', dark: 'system' };
@@ -25,9 +25,17 @@ const subscribe = (fn: () => void) => {
   return () => listeners.delete(fn);
 };
 
+function applyTheme(theme: Theme) {
+  const root = document.documentElement;
+  if (theme === 'system') root.removeAttribute('data-theme');
+  else root.setAttribute('data-theme', theme);
+}
+
 export function ThemeToggle() {
   // The server renders "system"; the browser then shows the saved choice.
   const theme = useSyncExternalStore(subscribe, read, () => 'system' as Theme);
+  // Restore the attribute if document hydration reconciled the pre-paint script.
+  useEffect(() => applyTheme(read()), []);
   const change = () => {
     const next = NEXT[theme];
     try {
@@ -36,8 +44,7 @@ export function ThemeToggle() {
     } catch {
       /* storage unavailable: the choice lasts for this page only */
     }
-    if (next === 'system') document.documentElement.removeAttribute('data-theme');
-    else document.documentElement.setAttribute('data-theme', next);
+    applyTheme(next);
     listeners.forEach((fn) => fn());
   };
   return (

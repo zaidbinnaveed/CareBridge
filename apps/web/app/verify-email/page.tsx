@@ -1,6 +1,11 @@
+import { CareAuthShell } from '@/components/care-front';
 import { VerifyEmail } from '@/components/nurse/verify-email';
 
-export const metadata = { title: 'Confirm email | CareBridge' };
+export const metadata = {
+  title: 'Confirm email | CareBridge',
+  referrer: 'no-referrer',
+  robots: { index: false, follow: false },
+};
 
 /** Landing page of the email-verification link (sign-up and N-1.3 email change). */
 export default async function VerifyEmailPage({
@@ -10,9 +15,9 @@ export default async function VerifyEmailPage({
 }) {
   const { token } = await searchParams;
   return (
-    <main id="main" className="mx-auto max-w-md px-4 py-8">
-      <h1 className="mb-4 text-2xl font-bold">Confirm your email</h1>
+    <CareAuthShell mode="verify">
+      <h1>Confirm your email</h1>
       <VerifyEmail token={token ?? ''} />
-    </main>
+    </CareAuthShell>
   );
 }

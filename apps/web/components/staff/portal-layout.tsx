@@ -13,7 +13,7 @@ export async function StaffPortalLayout({
 }) {
   const ctx = await staffPage(portal);
   return (
-    <StaffShell portal={portal} staffName={await staffName(ctx)} roles={ctx.principal.actor.roles}>
+    <StaffShell portal={portal} staffName={await staffName(ctx)} actor={ctx.principal.actor}>
       {children}
     </StaffShell>
   );

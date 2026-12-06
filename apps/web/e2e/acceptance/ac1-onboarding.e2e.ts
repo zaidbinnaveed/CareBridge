@@ -59,7 +59,7 @@ test('AC-1 applicant signs up, uploads four credentials, signs both agreements, 
     await card.getByLabel('Issue date').fill('2026-01-05');
     await card.getByLabel('Expiry date').fill('2029-01-05');
     await card.getByRole('button', { name: `Upload ${label}` }).click();
-    await expect(card.getByText('Submitted', { exact: true })).toBeVisible();
+    await expect(card.getByText('Submitted', { exact: true })).toBeVisible({ timeout: 15_000 });
   }
 
   // Sign the privacy acknowledgement (N-1.6) on the e-signature page.
@@ -73,7 +73,26 @@ test('AC-1 applicant signs up, uploads four credentials, signs both agreements, 
   const staff = await browserAs(browser, info, 'staff', STAFF.clinicalExec);
   const admin = await staff.newPage();
   await open(admin, '/admin');
-  await admin.getByRole('link', { name: `Open ${name} Applicant` }).click();
+  const nurseUrl = (await admin
+    .getByRole('link', { name: `Open ${name} Applicant` })
+    .getAttribute('href'))!;
+  await open(admin, nurseUrl);
+  const documentUrl = (await admin
+    .getByRole('region', { name: 'Nursing licence' })
+    .getByRole('link', { name: 'doc.pdf' })
+    .getAttribute('href'))!;
+  const download = await staff.request.get(documentUrl);
+  expect(download.ok()).toBe(true);
+  expect(await download.body()).toEqual(PDF);
+  expect(download.headers()['cache-control']).toBe('private, no-store');
+  expect((await page.request.get(documentUrl)).status()).toBe(401);
+
+  await admin.getByLabel('Zone', { exact: true }).selectOption({ label: 'North' });
+  await admin.getByLabel('Languages', { exact: true }).fill('Urdu, English');
+  await admin.getByRole('button', { name: 'Save scheduling tags' }).click();
+  await expect(admin.getByText('Scheduling tags saved.')).toBeVisible();
+  const profile = await (await page.request.get('/api/nurse/me')).json();
+  expect(profile).toMatchObject({ zone: 'North', languages: ['Urdu', 'English'] });
   for (const label of ['Nursing licence', 'CPR certification', 'TB test', 'Background check']) {
     const section = admin.getByRole('region', { name: label });
     await section.getByRole('button', { name: 'Verify', exact: true }).click();

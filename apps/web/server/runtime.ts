@@ -9,6 +9,7 @@
  *   CAREBRIDGE_TEST_MODE   "1" enables test-only endpoints and the per-request
  *                          clock header. Refused in production and with real PHI.
  */
+import { MailpitEmailSender } from './mailpit';
 import { assertPhiStartupGate } from '@carebridge/domain';
 import {
   InMemoryJobScheduler,
@@ -68,12 +69,23 @@ export function appBaseUrl(): string {
   return process.env.APP_BASE_URL ?? 'http://localhost:3000';
 }
 
+export function usesLocalDemoInbox(): boolean {
+  return process.env.NODE_ENV === 'development' && !testMode() && !!process.env.DATABASE_URL;
+}
+
 async function initializeApp(): Promise<App> {
   assertPhiStartupGate(process.env.ALLOW_REAL_PHI);
   const key = secretKey();
   const options = {
     secretKey: key,
     appBaseUrl: appBaseUrl(),
+    ...(usesLocalDemoInbox()
+      ? {
+          emailSender: new MailpitEmailSender(
+            process.env.EMAIL_FROM || 'no-reply@carebridge.local',
+          ),
+        }
+      : {}),
     seed: seedAuthModule ? { auth: seedAuthModule.developmentSeedAuth(key) } : null,
   };
   const databaseUrl = process.env.DATABASE_URL;

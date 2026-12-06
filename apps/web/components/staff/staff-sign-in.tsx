@@ -1,24 +1,41 @@
-import { Card } from '@carebridge/ui';
+﻿import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { CareAuthShell } from '@/components/care-front';
 import { SignInForm } from '@/components/sign-in-form';
-import { ThemeToggle } from '@/components/theme-toggle';
 import { staffSignedIn } from '@/server/page';
 
-/** Staff sign-in (password + mandatory TOTP), shared by /admin/sign-in and /ops/sign-in. */
-export async function StaffSignIn({ portal }: { portal: 'admin' | 'ops' }) {
+type StaffPortal = 'admin' | 'ops';
+
+export async function StaffSignIn({ portal }: { portal: StaffPortal }) {
   if (await staffSignedIn()) redirect(`/${portal}`);
   return (
-    <main id="main" className="mx-auto max-w-md px-4 py-10">
-      <div className="mb-4 flex justify-end">
-        <ThemeToggle />
-      </div>
-      <Card>
-        <h1 className="mb-1 text-2xl font-bold">Staff sign-in</h1>
-        <p className="mb-4 text-muted">
-          {portal === 'admin' ? 'Admin / Management portal' : 'Operations portal'}
-        </p>
-        <SignInForm kind="staff" home={`/${portal}`} />
-      </Card>
-    </main>
+    <CareAuthShell portal={portal}>
+      <h1>Staff sign-in</h1>
+      <p className="care-auth-intro">
+        {portal === 'admin'
+          ? 'Sign in to review credentials, approvals, and payouts for your role.'
+          : 'Sign in to manage assignments, shifts, and exceptions.'}
+      </p>
+      <SignInForm kind="staff" home={`/${portal}`} />
+    </CareAuthShell>
+  );
+}
+
+export async function StaffAccess({ portal }: { portal: StaffPortal }) {
+  if (await staffSignedIn()) redirect(`/${portal}`);
+  return (
+    <CareAuthShell portal={portal} mode="sign-up">
+      <h1>Get staff access</h1>
+      <p className="care-auth-intro">
+        Ask your CareBridge administrator to set up your staff account and assign your role.
+      </p>
+      <ol className="care-access-steps">
+        <li>Give your administrator your work email.</li>
+        <li>Once your account is ready, sign in and set up your authenticator.</li>
+      </ol>
+      <Link className="care-header-signin" href={`/${portal}/sign-in`}>
+        Go to staff sign-in
+      </Link>
+    </CareAuthShell>
   );
 }

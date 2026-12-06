@@ -797,6 +797,7 @@ function createPrismaRepositories(s: PrismaStore): Repositories {
       // Same collation as the in-memory store (JavaScript localeCompare).
       list: async () =>
         (await t.nurses.all()).sort((a, b) => a.legalName.localeCompare(b.legalName)),
+      listZones: t.zones.all,
       getZone: t.zones.get,
     },
     credentials: {

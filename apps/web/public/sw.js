@@ -5,7 +5,7 @@
  * and /api responses (shifts, addresses, pay) are NEVER stored on the device;
  * they always go to the network.
  */
-const CACHE = 'cb-static-v1';
+const CACHE = 'cb-static-v2';
 const OFFLINE = '/offline.html';
 
 self.addEventListener('install', (event) => {

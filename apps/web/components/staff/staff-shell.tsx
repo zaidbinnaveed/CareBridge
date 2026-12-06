@@ -1,6 +1,7 @@
 /** Header, navigation and main landmark for the staff portals (Admin / Operations). */
 import type { ReactNode } from 'react';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { can, type StaffActor } from '@carebridge/domain';
 import { ROLE } from '@/lib/labels';
 import { StaffNav } from './staff-nav';
 import { SignOutButton } from './sign-out-button';
@@ -31,12 +32,12 @@ const PORTAL_NAME: Record<StaffPortal, string> = {
 export function StaffShell({
   portal,
   staffName,
-  roles,
+  actor,
   children,
 }: {
   portal: StaffPortal;
   staffName: string;
-  roles: readonly string[];
+  actor: StaffActor;
   children: ReactNode;
 }) {
   return (
@@ -46,7 +47,7 @@ export function StaffShell({
           <div className="min-w-0">
             <p className="text-lg font-bold">CareBridge · {PORTAL_NAME[portal]}</p>
             <p className="text-sm text-muted">
-              {staffName} · {roles.map((r) => ROLE[r] ?? r).join(', ')}
+              {staffName} · {actor.roles.map((r) => ROLE[r] ?? r).join(', ')}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1">
@@ -54,7 +55,11 @@ export function StaffShell({
             <SignOutButton portal={portal} />
           </div>
         </div>
-        <StaffNav links={STAFF_NAV[portal]} />
+        <StaffNav
+          links={STAFF_NAV[portal].filter(
+            ({ href }) => href !== '/admin/audit' || can(actor, 'auditLog.view', {}),
+          )}
+        />
       </header>
       <main id="main" className="mx-auto max-w-5xl px-4 py-6">
         {children}

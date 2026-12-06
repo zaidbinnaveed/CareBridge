@@ -69,12 +69,18 @@ test('themes: dark mode follows the system and the toggle overrides it', async (
   const page = await ctx.newPage();
   await open(page, `${info.project.use.baseURL}/nurse/sign-in`);
   const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  expect(await bg()).toBe('rgb(13, 17, 23)');
+  expect(await page.locator('html').evaluate((html) => getComputedStyle(html).colorScheme)).toBe(
+    'dark',
+  );
+  const darkBackground = await bg();
   await page.getByRole('button', { name: 'Theme: system' }).click(); // -> light
-  expect(await bg()).toBe('rgb(246, 247, 249)');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  const lightBackground = await bg();
+  expect(lightBackground).not.toBe(darkBackground);
   await page.reload();
-  await page.waitForFunction(() => document.documentElement.dataset.hydrated === '1'); // the choice is remembered on this device
-  expect(await bg()).toBe('rgb(246, 247, 249)');
+  await expect(page.getByRole('button', { name: 'Theme: light' })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect.poll(bg).toBe(lightBackground);
   await ctx.close();
 });
 

@@ -103,3 +103,9 @@ export type CredentialUploadInput = z.infer<typeof credentialUploadSchema>;
 export type TaxFormUploadInput = z.infer<typeof taxFormUploadSchema>;
 export type GeoExceptionRequestInput = z.infer<typeof geoExceptionRequestSchema>;
 export type UpdateTimesheetInput = z.infer<typeof updateTimesheetSchema>;
+
+export const nurseTagsSchema = z.strictObject({
+  zoneId: z.uuid().nullable(),
+  languages: z.array(z.string().trim().min(1).max(40)).max(12),
+});
+export type NurseTagsInput = z.infer<typeof nurseTagsSchema>;

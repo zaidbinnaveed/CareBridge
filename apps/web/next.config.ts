@@ -12,6 +12,7 @@ const E2E_BUILD = process.env.CAREBRIDGE_E2E_BUILD === '1';
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  devIndicators: false,
   // Owner decision 2026-11-28: the e2e suite runs on a production-optimised
   // build, not the dev server. That build (CAREBRIDGE_E2E_BUILD=1, NODE_ENV=test)
   // goes to its own folder and is the only one compiled with the test hooks

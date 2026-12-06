@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { HydrationMarker } from '@/components/hydration-marker';
 import { THEME_BOOT_SCRIPT } from '@/components/theme-toggle';
 import './globals.css';
+import './care-front.css';
 
 export const metadata: Metadata = {
   title: 'CareBridge',
@@ -13,8 +14,8 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#0b5cad' },
-    { media: '(prefers-color-scheme: dark)', color: '#0d1117' },
+    { media: '(prefers-color-scheme: light)', color: '#254b38' },
+    { media: '(prefers-color-scheme: dark)', color: '#141b16' },
   ],
 };
 
