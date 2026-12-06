@@ -7,7 +7,7 @@ export default async function FakeSigningPage({
 }: {
   params: Promise<{ envelopeId: string }>;
 }) {
-  const fakes = getApp().deps.fakes;
+  const fakes = (await getApp()).deps.fakes;
   if (!fakes) notFound();
   const { envelopeId } = await params;
   let envelope: ReturnType<typeof fakes.eSignature.describe>;

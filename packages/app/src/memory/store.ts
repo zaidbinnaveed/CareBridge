@@ -46,6 +46,7 @@ import type {
   ZoneRow,
 } from '../records.ts';
 import type { NewRow, Patch, Repositories } from '../repositories.ts';
+import type { DataTable, DataTables } from '../tables.ts';
 import { NotFoundError, ConflictError } from '../errors.ts';
 
 type Row = { readonly id: string };
@@ -364,6 +365,44 @@ export class MemoryStore {
 
   get repositories(): Repositories {
     return createMemoryRepositories(this);
+  }
+
+  /** The same raw-table view the Postgres store offers (seed and tests; see ../tables.ts). */
+  get tables(): DataTables {
+    const t = this.t;
+    const wrap = <T extends Row>(table: Table<T>): DataTable<T> => ({
+      all: async () => table.all(),
+      get: async (id) => table.get(id),
+      insert: async (row) => table.insert(row),
+      update: async (id, patch) => table.update(id, patch),
+    });
+    return {
+      staffUsers: wrap(t.staffUsers),
+      portalAccounts: wrap(t.portalAccounts),
+      portalTrustedDevices: wrap(t.portalTrustedDevices),
+      zones: wrap(t.zones),
+      households: wrap(t.households),
+      members: wrap(t.members),
+      episodes: wrap(t.episodes),
+      channels: wrap(t.channels),
+      nurses: wrap(t.nurses),
+      credentials: wrap(t.credentials),
+      credentialDocuments: wrap(t.credentialDocuments),
+      agreements: wrap(t.agreements),
+      checklistTemplates: wrap(t.checklistTemplates),
+      shifts: wrap(t.shifts),
+      assignments: wrap(t.assignments),
+      clockEvents: wrap(t.clockEvents),
+      payouts: wrap(t.payouts),
+      tasks: wrap(t.tasks),
+      audit: { all: async () => t.audit.all() },
+      settings: {
+        list: async () => [...t.settings.values()].map(clone),
+        upsert: async (row) => {
+          t.settings.set(row.key, clone(row));
+        },
+      },
+    };
   }
 }
 

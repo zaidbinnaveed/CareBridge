@@ -19,7 +19,7 @@ const describe = (s: Schedule) =>
 /** Background jobs: credential expiry, payout runs, rail and documentation syncs. */
 export default async function AdminJobsPage() {
   const ctx = await staffPage('admin');
-  const data = await readOrForbidden(() => jobs.listJobs(ctx, getScheduler()));
+  const data = await readOrForbidden(async () => jobs.listJobs(ctx, await getScheduler()));
   const tz = (await staffSettings(ctx)).settings.businessTimeZone;
   if (data === null) {
     return (

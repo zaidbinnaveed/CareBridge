@@ -8,13 +8,16 @@ export * from './errors.ts';
 export * from './records.ts';
 export * from './repositories.ts';
 export { MemoryStore } from './memory/store.ts';
+export { PrismaStore } from './prisma/store.ts';
+export type { DataTable, DataTables } from './tables.ts';
 export {
   SEED_EPISODES,
   SEED_NURSES,
   SEED_STAFF,
-  seedMemoryStore,
+  applyDevelopmentSignIn,
+  seedDevelopmentData,
   type SeedAuth,
-} from './memory/seed.ts';
+} from './seed.ts';
 export * as auth from './auth/service.ts';
 export {
   StepUpRequiredError,
@@ -40,3 +43,4 @@ export { renderTextPdf } from './documents/pdf.ts';
 export * from './jobs/schedule.ts';
 export * from './jobs/scheduler.ts';
 export * from './jobs/definitions.ts';
+export { PgBossJobScheduler } from './jobs/pg-boss.ts';

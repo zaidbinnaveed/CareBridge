@@ -34,26 +34,24 @@ describe('development seed credentials', () => {
     await expect(import('./seed-auth')).rejects.toThrow(/Refusing to start/);
   });
 
-  it('the production runtime never loads them: it starts, and seeded accounts have no password', async () => {
+  it('the production runtime starts without development accounts', async () => {
     vi.stubEnv('NODE_ENV', 'production');
     vi.stubEnv('ALLOW_REAL_PHI', 'false');
     vi.stubEnv('CAREBRIDGE_SECRET_KEY', Buffer.alloc(32, 7).toString('base64'));
+    vi.stubEnv('DATABASE_URL', '');
     vi.resetModules();
     const { getApp } = await import('./runtime');
-    const app = getApp();
-    const staff = app.store.t.staffUsers.all();
-    expect(staff.length).toBeGreaterThan(0);
-    expect(staff.every((s) => s.passwordHash === null)).toBe(true);
+    const app = await getApp();
+    expect(await app.tables.staffUsers.all()).toEqual([]);
   });
 
   it('a development runtime loads them and seeds sign-in credentials', async () => {
     vi.stubEnv('NODE_ENV', 'test');
+    vi.stubEnv('DATABASE_URL', '');
     vi.resetModules();
     const { getApp } = await import('./runtime');
-    expect(
-      getApp()
-        .store.t.staffUsers.all()
-        .every((s) => s.passwordHash !== null),
-    ).toBe(true);
+    const staff = await (await getApp()).tables.staffUsers.all();
+    expect(staff.length).toBeGreaterThan(0);
+    expect(staff.every((s) => s.passwordHash !== null)).toBe(true);
   }, 30_000);
 });

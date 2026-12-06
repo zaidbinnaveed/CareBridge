@@ -24,7 +24,7 @@ const appDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const [command = 'dev', ...rest] = process.argv.slice(2);
 const mode = command === 'dev' ? 'development' : 'production';
 
-for (const file of ['.env.local', `.env.${mode}`, '.env']) {
+for (const file of ['.env.local', `.env.${mode}`, '.env', '../../.env']) {
   const path = join(appDir, file);
   if (!existsSync(path)) continue;
   for (const [key, value] of Object.entries(parseEnv(readFileSync(path, 'utf8')))) {
@@ -57,7 +57,7 @@ const nextBin = createRequire(join(appDir, 'package.json')).resolve('next/dist/b
 const child = spawn(process.execPath, [nextBin, command, ...rest], {
   cwd: appDir,
   stdio: 'inherit',
-  env: process.env,
+  env: { ...process.env, CAREBRIDGE_BUILDING: command === 'build' ? '1' : '' },
 });
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => child.kill(signal));

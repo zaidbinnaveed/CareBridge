@@ -1,5 +1,5 @@
 /**
- * Sign-in credentials of the FICTIONAL in-memory development seed (every
+ * Sign-in credentials of the FICTIONAL development seed (every
  * seeded staff and nurse account). Development and automated tests only.
  * Add the TOTP secret to an authenticator app to sign in locally.
  *

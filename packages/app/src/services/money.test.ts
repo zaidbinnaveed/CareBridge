@@ -15,7 +15,7 @@ async function workShift(
   opts: { episode?: 0 | 1; overrunMin?: number } = {},
 ) {
   const shift = await assignedShift(h, nurse, { episode: opts.episode ?? 0 });
-  const me = h.nurse(nurse);
+  const me = await h.nurse(nurse);
   const site = opts.episode === 1 ? SITE_B : SITE_A;
   await shifts.clockIn(me, shift.id, site);
   for (const item of ['arrival-check', 'home-safety'])
@@ -28,9 +28,9 @@ async function workShift(
 
 describe('Acceptance 5 (N-5.x, BR-9, BR-10, BR-11): the timesheet approval chain', () => {
   it('Clinical Exec approval, Care Coordinator sign-off, documentation hold, then payable', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     const shift = await workShift(h, 'Bella', { overrunMin: 5 });
-    const me = h.nurse('Bella');
+    const me = await h.nurse('Bella');
     const draft = await h.audited(() => timesheets.createMyTimesheet(me, shift.id));
     // N-5.1: prefilled from clock events; RN defaults to clinical (assumption 6).
     expect(draft).toMatchObject({
@@ -101,12 +101,12 @@ describe('Acceptance 5 (N-5.x, BR-9, BR-10, BR-11): the timesheet approval chain
   });
 
   it('BR-9: variance beyond 15 minutes goes to Exception for the Care Coordinator', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     const shift = await workShift(h, 'Bella', { overrunMin: 40 });
-    const me = h.nurse('Bella');
+    const me = await h.nurse('Bella');
     const t = await timesheets.createMyTimesheet(me, shift.id);
     expect((await timesheets.submitMyTimesheet(me, t.id)).status).toBe('EXCEPTION');
-    const task = h.store.t.tasks.all().find((x) => x.timesheetId === t.id);
+    const task = (await h.tables.tasks.all()).find((x) => x.timesheetId === t.id);
     expect(task).toMatchObject({
       type: 'TIMESHEET_EXCEPTION',
       ownerId: h.staffId('CARE_COORDINATOR'),
@@ -118,13 +118,13 @@ describe('Acceptance 5 (N-5.x, BR-9, BR-10, BR-11): the timesheet approval chain
       timesheets.acceptTimesheetVariance(h.staff('CARE_COORDINATOR'), t.id),
     );
     expect(accepted.status).toBe('IN_REVIEW');
-    expect(h.store.t.tasks.get(task!.id)?.status).toBe('DONE');
+    expect((await h.tables.tasks.get(task!.id))?.status).toBe('DONE');
   });
 
   it('a returned timesheet clears earlier approvals and unlocks it for the nurse', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     const shift = await workShift(h, 'Bella');
-    const me = h.nurse('Bella');
+    const me = await h.nurse('Bella');
     const t = await timesheets.createMyTimesheet(me, shift.id);
     await timesheets.updateMyTimesheet(me, t.id, { clinicalMinutes: 700, nonClinicalMinutes: 20 });
     await timesheets.submitMyTimesheet(me, t.id);
@@ -157,7 +157,7 @@ describe('Acceptance 5 (N-5.x, BR-9, BR-10, BR-11): the timesheet approval chain
 describe('Acceptance 6 (N-2.5, N-6.1 to N-6.3, BR-12): payouts', () => {
   async function approvedCnaShift(h: Harness) {
     const shift = await workShift(h, 'Bianca', { episode: 1 });
-    const me = h.nurse('Bianca');
+    const me = await h.nurse('Bianca');
     const t = await timesheets.createMyTimesheet(me, shift.id);
     expect(t.nonClinicalMinutes).toBe(720); // CNA defaults to non-clinical.
     await timesheets.submitMyTimesheet(me, t.id);
@@ -173,7 +173,7 @@ describe('Acceptance 6 (N-2.5, N-6.1 to N-6.3, BR-12): payouts', () => {
   }
 
   it('is held with a visible reason when tax forms are missing, and released once they are submitted', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     const { shift } = await approvedCnaShift(h);
     const run = await payouts.preparePayoutRun(h.staff('BILLING'), '2026-12-01');
     expect(run.payouts[0]).toMatchObject({
@@ -181,64 +181,64 @@ describe('Acceptance 6 (N-2.5, N-6.1 to N-6.3, BR-12): payouts', () => {
       holdReasons: ['DOCUMENTATION_INCOMPLETE', 'TAX_FORMS_INCOMPLETE'],
     });
     await timesheets.setFakeDocumentationFlag(h.staff('CARE_COORDINATOR'), shift.id, true);
-    const mine = await payouts.listMyPayouts(h.nurse('Bianca'));
+    const mine = await payouts.listMyPayouts(await h.nurse('Bianca'));
     expect(mine.payouts[0]?.holds).toEqual([
       {
         reason: 'TAX_FORMS_INCOMPLETE',
         message: expect.stringMatching(/tax forms are not complete/),
       },
     ]);
-    expect(h.store.t.audit.all().some((a) => a.action === 'payout.list.viewed')).toBe(true);
+    expect((await h.tables.audit.all()).some((a) => a.action === 'payout.list.viewed')).toBe(true);
 
     await onboarding.uploadTaxForm(
-      h.nurse('Bianca'),
+      await h.nurse('Bianca'),
       { mimeType: 'application/pdf', sizeBytes: PDF.byteLength, filename: 'tax.pdf' },
       { body: PDF },
     );
-    await h.audited(() =>
-      onboarding.reviewTaxForms(h.staff('CLINICAL_EXEC'), h.nurseByName('Bianca')!.id, {
+    await h.audited(async () =>
+      onboarding.reviewTaxForms(h.staff('CLINICAL_EXEC'), (await h.nurseByName('Bianca'))!.id, {
         decision: 'VERIFY',
       }),
     );
-    const released = (await payouts.listMyPayouts(h.nurse('Bianca'))).payouts[0];
+    const released = (await payouts.listMyPayouts(await h.nurse('Bianca'))).payouts[0];
     expect(released).toMatchObject({ status: 'READY', holds: [] });
     // Stored, not computed on the fly (BR-12).
-    expect(h.store.t.payouts.all()[0]?.holdReasons).toEqual([]);
+    expect((await h.tables.payouts.all())[0]?.holdReasons).toEqual([]);
   });
 
   it('release needs a currency (default PKR); the fake rail pays; the remittance PDF downloads', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     const { shift } = await approvedCnaShift(h);
     await timesheets.setFakeDocumentationFlag(h.staff('CARE_COORDINATOR'), shift.id, true);
-    h.store.t.nurses.update(h.nurseByName('Bianca')!.id, { taxFormsComplete: true });
+    await h.tables.nurses.update((await h.nurseByName('Bianca'))!.id, { taxFormsComplete: true });
     await payouts.preparePayoutRun(h.staff('BILLING'), '2026-12-01');
     // Billing prepares but never releases.
     await expect(payouts.releasePayouts(h.staff('BILLING'), '2026-12-01')).rejects.toMatchObject({
       code: 'FORBIDDEN',
     });
     // The currency defaults to PKR; if an admin clears it, release refuses.
-    h.setSetting('money.currency', null);
+    await h.setSetting('money.currency', null);
     await expect(payouts.releasePayouts(h.staff('OPS_EXEC'), '2026-12-01')).rejects.toMatchObject({
       code: 'BLOCKED',
       message: expect.stringMatching(/currency/),
     });
-    h.setSetting('money.currency', 'PKR');
+    await h.setSetting('money.currency', 'PKR');
     const sent = await h.audited(() => payouts.releasePayouts(h.staff('OPS_EXEC'), '2026-12-01'));
     expect(sent[0]?.railReference).toMatch(/^fake-rail-/);
     await h.audited(() => payouts.settleFakePayoutRail(h.staff('OPS_EXEC')));
-    const paid = (await payouts.listMyPayouts(h.nurse('Bianca'))).payouts[0]!;
+    const paid = (await payouts.listMyPayouts(await h.nurse('Bianca'))).payouts[0]!;
     expect(paid).toMatchObject({
       status: 'PAID',
       remittanceAvailable: true,
       totalCents: 2600 * 12,
     });
-    const pdf = await payouts.getMyRemittancePdf(h.nurse('Bianca'), paid.id);
+    const pdf = await payouts.getMyRemittancePdf(await h.nurse('Bianca'), paid.id);
     const text = Buffer.from(pdf.body).toString('latin1');
     expect(text.startsWith('%PDF-1.4')).toBe(true);
     expect(text).toContain('Rs 312');
     expect(text).not.toMatch(/Walter|Example Avenue/); // pay only, no patient details
     // Acceptance 8: another nurse cannot download it.
-    await expect(payouts.getMyRemittancePdf(h.nurse('Ben'), paid.id)).rejects.toMatchObject({
+    await expect(payouts.getMyRemittancePdf(await h.nurse('Ben'), paid.id)).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });
   });
@@ -246,10 +246,10 @@ describe('Acceptance 6 (N-2.5, N-6.1 to N-6.3, BR-12): payouts', () => {
 
 describe('Acceptance 8: a nurse cannot read another nurse’s timesheets or pay', () => {
   it('every nurse read is scoped to the signed-in nurse', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     const shift = await workShift(h, 'Bella');
-    const t = await timesheets.createMyTimesheet(h.nurse('Bella'), shift.id);
-    const ben = h.nurse('Ben');
+    const t = await timesheets.createMyTimesheet(await h.nurse('Bella'), shift.id);
+    const ben = await h.nurse('Ben');
     await expect(timesheets.getMyTimesheet(ben, t.id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
     await expect(
       timesheets.updateMyTimesheet(ben, t.id, { clinicalMinutes: 720, nonClinicalMinutes: 0 }),
@@ -266,10 +266,10 @@ describe('Acceptance 8: a nurse cannot read another nurse’s timesheets or pay'
 });
 
 /** Push seeded Bella's expiring licence out of the way so only the nurse under test alerts. */
-function quietBella(h: Harness) {
-  const bella = h.nurseByName('Bella')!;
-  for (const c of h.store.t.credentials.all().filter((x) => x.nurseId === bella.id)) {
-    h.store.t.credentials.update(c.id, {
+async function quietBella(h: Harness) {
+  const bella = (await h.nurseByName('Bella'))!;
+  for (const c of (await h.tables.credentials.all()).filter((x) => x.nurseId === bella.id)) {
+    await h.tables.credentials.update(c.id, {
       status: 'VERIFIED',
       expiresOn: new Date('2029-01-01T00:00:00Z'),
     });
@@ -278,14 +278,14 @@ function quietBella(h: Harness) {
 
 describe('Acceptance 7 (N-2.3, BR-3, BR-4, BR-14): expiry alerts and auto Bench Hold (time travel)', () => {
   it('alerts at 60, 30 and 14 days once each; on expiry Bench Hold and future assignments released', async () => {
-    const h = createHarness();
-    quietBella(h);
-    const ben = h.nurseByName('Ben')!;
-    const lic = h.store.t.credentials
-      .all()
-      .find((c) => c.nurseId === ben.id && c.type === 'LICENCE')!;
+    const h = await createHarness();
+    await quietBella(h);
+    const ben = (await h.nurseByName('Ben'))!;
+    const lic = (await h.tables.credentials.all()).find(
+      (c) => c.nurseId === ben.id && c.type === 'LICENCE',
+    )!;
     // Licence expires 61 days from today (business time zone, Asia/Karachi).
-    h.store.t.credentials.update(lic.id, { expiresOn: new Date('2027-01-31T00:00:00Z') });
+    await h.tables.credentials.update(lic.id, { expiresOn: new Date('2027-01-31T00:00:00Z') });
 
     const start = h.now;
     const future = await assignedShift(h, 'Ben', { startInMs: 70 * 24 * HOUR });
@@ -306,7 +306,7 @@ describe('Acceptance 7 (N-2.3, BR-3, BR-4, BR-14): expiry alerts and auto Bench 
     expect((await runAt(31)).alertsRecorded).toBe(1);
     expect((await runAt(47)).alertsRecorded).toBe(1);
     expect((await runAt(50)).alertsRecorded).toBe(0);
-    const alerts = await onboarding.getAlerts(h.nurse('Ben'));
+    const alerts = await onboarding.getAlerts(await h.nurse('Ben'));
     expect(
       alerts
         .filter((a) => a.kind === 'CREDENTIAL_EXPIRING')
@@ -318,28 +318,30 @@ describe('Acceptance 7 (N-2.3, BR-3, BR-4, BR-14): expiry alerts and auto Bench 
 
     const expiry = await runAt(61);
     expect(expiry.movedToBenchHold).toEqual([ben.id]);
-    expect(h.nurseByName('Ben')).toMatchObject({
+    expect(await h.nurseByName('Ben')).toMatchObject({
       stage: 'BENCH_HOLD',
       benchHoldSource: 'CREDENTIAL_EXPIRY',
     });
-    const status = (id: string) =>
-      h.store.t.assignments.all().find((a) => a.shiftId === id)?.status;
-    expect(status(future.id)).toBe('RELEASED'); // BR-4: future released
-    expect(status(current.id)).toBe('ASSIGNED'); // the current shift may finish
-    const tasks = h.store.t.tasks.all().map((t) => t.type);
+    const status = async (id: string) =>
+      (await h.tables.assignments.all()).find((a) => a.shiftId === id)?.status;
+    expect(await status(future.id)).toBe('RELEASED'); // BR-4: future released
+    expect(await status(current.id)).toBe('ASSIGNED'); // the current shift may finish
+    const tasks = (await h.tables.tasks.all()).map((t) => t.type);
     expect(tasks).toEqual(expect.arrayContaining(['CREDENTIAL_IMPACT', 'RESTAFFING']));
-    expect((await shifts.listMyShifts(h.nurse('Ben'))).map((s) => s.id)).toEqual([current.id]);
+    expect((await shifts.listMyShifts(await h.nurse('Ben'))).map((s) => s.id)).toEqual([
+      current.id,
+    ]);
   });
 
   it('no email without consent, but the in-portal alert is still recorded (privacy #7)', async () => {
-    const h = createHarness();
-    quietBella(h);
-    const ben = h.nurseByName('Ben')!;
-    h.store.t.portalAccounts.update(ben.portalAccountId, { emailConsent: false });
-    const lic = h.store.t.credentials
-      .all()
-      .find((c) => c.nurseId === ben.id && c.type === 'LICENCE')!;
-    h.store.t.credentials.update(lic.id, { expiresOn: new Date('2027-01-20T00:00:00Z') });
+    const h = await createHarness();
+    await quietBella(h);
+    const ben = (await h.nurseByName('Ben'))!;
+    await h.tables.portalAccounts.update(ben.portalAccountId, { emailConsent: false });
+    const lic = (await h.tables.credentials.all()).find(
+      (c) => c.nurseId === ben.id && c.type === 'LICENCE',
+    )!;
+    await h.tables.credentials.update(lic.id, { expiresOn: new Date('2027-01-20T00:00:00Z') });
     const { runCredentialExpiryReview } = await import('./credential-expiry.ts');
     const r = await runCredentialExpiryReview(h.system());
     expect(r).toMatchObject({ alertsRecorded: 1, emailsSent: 0 });

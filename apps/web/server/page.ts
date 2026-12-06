@@ -28,7 +28,7 @@ async function clockOverride(): Promise<{ now?: () => Date }> {
 
 async function pageContext(principal: Principal): Promise<ServiceContext> {
   return contextFor(
-    getApp().deps,
+    (await getApp()).deps,
     principal,
     await requestMetaFromHeaders(),
     await clockOverride(),

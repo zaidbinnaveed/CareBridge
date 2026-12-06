@@ -21,8 +21,10 @@ const nextConfig: NextConfig = {
   env: { CAREBRIDGE_E2E_BUILD: E2E_BUILD ? '1' : '' },
   // Don't let `next dev` write apps/web/AGENTS.md; agent guidance lives in the root CLAUDE.md.
   agentRules: false,
+  serverExternalPackages: ['pg-boss'],
   transpilePackages: [
     '@carebridge/app',
+    '@carebridge/db',
     '@carebridge/domain',
     '@carebridge/integrations',
     '@carebridge/ui',

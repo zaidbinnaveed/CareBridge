@@ -1,7 +1,5 @@
 /**
- * The process-wide application instance. Phase 1 runs on the in-memory
- * repositories and the fake vendors; the instance lives on globalThis so it
- * survives Next's dev reloads. Stage 6 swaps in Postgres.
+ * The process-wide application instance and scheduler survive Next dev reloads.
  *
  * Environment:
  *   CAREBRIDGE_SECRET_KEY  base64, 32 bytes: encrypts MFA secrets at rest.
@@ -14,9 +12,12 @@
 import { assertPhiStartupGate } from '@carebridge/domain';
 import {
   InMemoryJobScheduler,
+  PgBossJobScheduler,
   createInMemoryApp,
   registerPhase1Jobs,
-  type InMemoryApp,
+  createPostgresApp,
+  type App,
+  type JobScheduler,
 } from '@carebridge/app';
 
 /**
@@ -37,7 +38,10 @@ export const isProduction = process.env.NODE_ENV === 'production' && !E2E_BUILD;
  */
 const seedAuthModule = isProduction ? null : await import('./seed-auth');
 
-const globalForApp = globalThis as unknown as { __carebridge?: InMemoryApp };
+const runtime = globalThis as typeof globalThis & {
+  __carebridge?: Promise<App>;
+  __carebridgeJobs?: Promise<JobScheduler>;
+};
 
 /** Test hooks: never in production, never with real PHI. */
 export function testMode(): boolean {
@@ -64,31 +68,39 @@ export function appBaseUrl(): string {
   return process.env.APP_BASE_URL ?? 'http://localhost:3000';
 }
 
-export function getApp(): InMemoryApp {
-  if (!globalForApp.__carebridge) {
-    // Defence in depth: the launcher already checked before listening (scripts/serve.ts).
-    assertPhiStartupGate(process.env.ALLOW_REAL_PHI);
-    globalForApp.__carebridge = createInMemoryApp({
-      secretKey: secretKey(),
-      appBaseUrl: appBaseUrl(),
-      seed: { auth: seedAuthModule?.developmentSeedAuth(secretKey()) ?? null },
-    });
-  }
-  return globalForApp.__carebridge;
+async function initializeApp(): Promise<App> {
+  assertPhiStartupGate(process.env.ALLOW_REAL_PHI);
+  const key = secretKey();
+  const options = {
+    secretKey: key,
+    appBaseUrl: appBaseUrl(),
+    seed: seedAuthModule ? { auth: seedAuthModule.developmentSeedAuth(key) } : null,
+  };
+  const databaseUrl = process.env.DATABASE_URL;
+  if (databaseUrl) return createPostgresApp({ ...options, databaseUrl });
+  return createInMemoryApp(options);
 }
 
-const globalForJobs = globalThis as unknown as { __carebridgeJobs?: InMemoryJobScheduler };
+export function getApp(): Promise<App> {
+  return (runtime.__carebridge ??= initializeApp().catch((error: unknown) => {
+    delete runtime.__carebridge;
+    throw error;
+  }));
+}
 
-/**
- * The process-wide job scheduler (pg-boss replaces it in Stage 6). Timers
- * start from instrumentation.ts, except in test mode, where the e2e suite
- * runs jobs explicitly (time-travelled) through /api/test/jobs.
- */
-export function getScheduler(): InMemoryJobScheduler {
-  if (!globalForJobs.__carebridgeJobs) {
-    const scheduler = new InMemoryJobScheduler(getApp().deps);
-    registerPhase1Jobs(scheduler);
-    globalForJobs.__carebridgeJobs = scheduler;
-  }
-  return globalForJobs.__carebridgeJobs;
+export function getScheduler(): Promise<JobScheduler> {
+  return (runtime.__carebridgeJobs ??= getApp()
+    .then((app) => {
+      const databaseUrl = process.env.DATABASE_URL;
+      const scheduler =
+        app.storage === 'postgres' && databaseUrl
+          ? new PgBossJobScheduler(app.deps, databaseUrl)
+          : new InMemoryJobScheduler(app.deps);
+      registerPhase1Jobs(scheduler);
+      return scheduler;
+    })
+    .catch((error: unknown) => {
+      delete runtime.__carebridgeJobs;
+      throw error;
+    }));
 }

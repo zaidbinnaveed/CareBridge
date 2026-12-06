@@ -18,7 +18,7 @@ export const POST = (request: Request) =>
     const spec = SYSTEM_SETTING_SPECS[key as keyof typeof SYSTEM_SETTING_SPECS];
     if (!spec.isValid(value))
       throw new z.ZodError([{ code: 'custom', path: ['value'], message: 'invalid', input: value }]);
-    const { deps } = getApp();
+    const { deps } = await getApp();
     await deps.repos.transaction(async () => {
       await deps.repos.settings.upsert({ key, value, description: spec.description });
       await audit(contextFor(deps, systemPrincipal('test-settings'), requestMeta(request)), {

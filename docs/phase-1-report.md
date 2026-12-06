@@ -1,23 +1,22 @@
 # Phase 1 report: Nursing Professional Portal
 
-Date: 2026-11-28. Scope: every requirement N-1 to N-6, every business rule BR-1 to BR-15 and every
-acceptance criterion in `docs/master-plan.md`, on the **in-memory** setup (no Docker, no Prisma
-engine). Stage 6 reruns everything against Postgres and updates this report.
+Scope covers N-1 to N-6, BR-1 to BR-15 and all nine acceptance criteria in
+`docs/master-plan.md`. The browser suite runs on the production-optimized test build against
+PostgreSQL, with fake vendor adapters.
 
 ## Result
 
-| Suite                                                                        | Count | Result         |
-| ---------------------------------------------------------------------------- | ----- | -------------- |
-| Unit and integration (Vitest): domain                                        | 643   | pass           |
-| Unit and integration (Vitest): db (schema, privacy, settings, ID formats)    | 108   | pass           |
-| Unit and integration (Vitest): integrations (fake vendors)                   | 16    | pass           |
-| Unit and integration (Vitest): app (repositories, services, auth, jobs, PDF) | 75    | pass           |
-| Unit and integration (Vitest): web (route handlers, launcher, formatting)    | 23    | pass           |
-| End to end (Playwright): 24 tests on desktop Chrome and Pixel 7              | 48    | pass (0 flaky) |
-| `pnpm lint` (ESLint + Prettier), `pnpm typecheck` (6 packages)               |       | pass           |
+| Suite                                                        | Passed |
+| ------------------------------------------------------------ | ------ |
+| Default Vitest suite (domain, db checks, adapters, app, web) | 915    |
+| PostgreSQL db migration and schema suite                     | 115    |
+| PostgreSQL app suite, including the pg-boss worker           | 89     |
+| Web suite with PostgreSQL authorization tests                | 36     |
+| Playwright on desktop Chromium and Pixel 7                   | 50     |
 
-**Not yet verified:** anything that needs a real database. The Prisma repositories, migrations,
-CHECK constraints and triggers have not run against Postgres (Stage 6).
+The PostgreSQL checks cover seeded settings, concurrent record ID allocation at the Karachi
+year boundary, append-only guards, legal hold, CHECK constraints and the partial unique
+index for current shift assignments.
 
 How to read the tables:
 
@@ -105,12 +104,11 @@ How to read the tables:
 | Privacy #8: Go-Live Gate before the server listens                    | `web/scripts/serve.ts`                                        | `serve.test.ts`                                    |
 | Installable PWA, light/dark, keyboard, 380 px                         | `web/app/manifest.ts`, `public/sw.js`, `globals.css`          | e2e `PWA`, `themes`, `accessibility`, `responsive` |
 
-## Known limits of this run
+## Known limits
 
-- Postgres is not involved yet: repository behaviour is proven on the in-memory implementation,
-  which enforces the same unique keys and CHECKs. Stage 6 adds the Prisma implementations and
-  reruns every suite against Postgres.
-- Rate limiting and the job scheduler run inside one process (in-memory). With Postgres they move
-  to a shared store and pg-boss.
-- The e2e suite uses the test-mode-only session hook for staff and setup steps; sign-in itself is
-  covered through the screens (AC-1, keyboard test) and over HTTP (`N-1.1` tests).
+- The production go-live gate continues to block real patient data. Phase 1 uses fake
+  vendor adapters, with in-process email, file content and payout state.
+- Sign-in rate limits and the admin page's recent job history are per process. Scheduled
+  delivery and audit entries persist in PostgreSQL.
+- Playwright uses test-mode sessions for staff and setup. AC-1, the keyboard test and
+  N-1.1 exercise user sign-in and MFA through the app.

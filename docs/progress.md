@@ -579,17 +579,76 @@ Playwright: 50/50 on desktop Chromium and mobile.
   and need the official dates for 2027.) Privacy law and nurse credential types (open question 1)
   also still assume nothing country-specific.
 
-## Stage 6: what to install (waiting for your go-ahead)
+## Stage 6: Postgres and background jobs
 
-1. **Docker Desktop for Windows** (WSL 2 backend), installed and running. Then I pull the three
-   pinned images: `postgres:18.7-alpine`, `axllent/mailpit:v1.33.1` and
-   `quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z` (still unverified; if its digest or
-   provenance cannot be verified I switch to SeaweedFS).
-2. **Prisma engines** (approved for Stage 6): `@prisma/engines` has a `postinstall` that
-   downloads the schema engine. I will allow install scripts for that package only
-   (`onlyBuiltDependencies: ['@prisma/engines']` in `pnpm-workspace.yaml`) and run
-   `pnpm.cmd rebuild @prisma/engines`; everything else stays `--ignore-scripts`.
-3. **pg-boss** (plan stack, MIT): I will pick an exact version older than 14 days, check it has no
-   install scripts, pin it in the catalog and list it here. It is a new package, so I will report
-   the version before installing.
-4. Nothing else. Prisma's client and `pg` are already installed.
+Implementation resumed from the 2026-11-28 handoff at commit `3dbf15f`.
+
+### Infrastructure and repositories
+
+1. **Images**: `postgres:18.7-alpine` and `axllent/mailpit:v1.33.1` pulled. The MinIO tag does not
+   exist on quay.io ("no such manifest"), so per the owner's rule it was replaced by **SeaweedFS
+   4.53** (`chrislusf/seaweedfs:4.53@sha256:ccad23e1...`, published 2026-11-08, cosign `.sig` tags
+   exist but were not verified locally because cosign is not installed). Compose service
+   `objectstore`, S3 API on `127.0.0.1:9000`. Checked: signed PUT/DELETE work, anonymous GET → 403.
+   `CLAUDE.md`, `.env.example` and `file-storage.ts` comment updated.
+2. **Stack up**: `docker compose up -d --wait`, all three healthy. Root `.env` created (git-ignored,
+   random local passwords).
+3. **Prisma**: `allowBuilds` in `pnpm-workspace.yaml`: `@prisma/engines: true` (engine downloaded via
+   `pnpm.cmd rebuild @prisma/engines`), `prisma: false` (its preinstall only checks versions).
+   `prisma validate` OK, `prisma format` (whitespace only), `prisma generate` OK. db typecheck back
+   on `tsconfig.json`; `tsconfig.nogen.json` deleted.
+4. **Migrations**: `20261127000000_init` written with `prisma migrate diff --from-empty` (so it sorts
+   before `..._integrity_guards`), plus `migration_lock.toml`. `prisma migrate deploy` applied both;
+   drift check empty. `prisma db seed` ran OK on the dev database.
+5. **pg-boss 12.38.2** installed (MIT, 2026-11-10, no scripts). New transitive packages all ≥14 days,
+   no install scripts; licences MIT, Apache-2.0 (`@opentelemetry/api`, `temporal-spec`),
+   MIT/CC0 (`type-fest`). `packages/app` now depends on `@carebridge/db` and `pg-boss`.
+6. **Prisma repositories**: `packages/app/src/prisma/store.ts` (`PrismaStore`) implements every
+   repository interface, mirroring `memory/store.ts`: exact record shapes, insertion order via
+   monotonic UUIDv7 (`prisma/ids.ts`), app-clock timestamps, Conflict/NotFound error mapping,
+   serialized transactions (in-process queue + `pg_advisory_xact_lock`).
+7. **Shared seed and tables**: `src/tables.ts` (`DataTables`, async raw tables on both stores);
+   seed moved to `src/seed.ts` (`seedDevelopmentData`, async) plus `applyDevelopmentSignIn` (gives
+   dev passwords to `prisma db seed` accounts). `createInMemoryApp` is now async; new
+   `createPostgresApp` (seeds an empty DB, or applies dev sign-in).
+8. **Test databases**: `@carebridge/db/testing` (template `carebridge_test_template`, rebuilt on
+   migration checksum change; per-test clones; refuses names other than `carebridge_test_*` /
+   `carebridge_e2e`). Harness is async; `CAREBRIDGE_TEST_DB=postgres` selects Postgres.
+   **App suite: 88/88 on memory and 88/88 on Postgres.**
+
+### Web runtime and verification
+
+- The web launcher reads the repo-root `.env`. Next initializes the app in instrumentation,
+  using Postgres when `DATABASE_URL` is set. Development installs sign-in credentials only on
+  the fictional seed accounts. Production skips development seeding and test hooks.
+- pg-boss schedules the four Phase 1 jobs in the configured business time zone. Scheduled and
+  manual runs use the same audited execution path. A PostgreSQL advisory lock serializes runs
+  of the same job across workers.
+- `pnpm.cmd test:db` runs the app and web API suites on isolated Postgres databases and checks
+  the ID allocator, seeded settings, integrity guards and pg-boss worker. The browser suite
+  also uses a disposable database and exercises all nine acceptance criteria.
+- CI generates the Prisma client and runs lint, typecheck and the default tests. Adding a
+  Postgres service for `test:db` and Playwright remains an open CI decision.
+
+### Local testing
+
+Use Node 24 and Docker Desktop. On a fresh checkout, copy `.env.example` to `.env`, then run
+the following from the repo root in PowerShell. Keep an existing local `.env` when reusing the
+current Docker volumes.
+
+```powershell
+pnpm.cmd install --frozen-lockfile --ignore-scripts
+pnpm.cmd rebuild @prisma/engines
+docker compose up -d --wait
+pnpm.cmd --filter @carebridge/db generate
+pnpm.cmd --filter @carebridge/db migrate:deploy
+pnpm.cmd dev
+```
+
+Open `http://localhost:3000/nurse/sign-in` and use the fictional nurse
+`bella.bench@nurse.test`. The password and TOTP setup key are in
+`apps/web/server/dev-credentials.ts`. Staff can use `ops.exec@carebridge.test` at
+`/admin/sign-in` with the same development credentials.
+
+The Compose services can stay running while you test. The app uses fake vendor adapters
+for Phase 1, including in-process uploads, email and payouts. Use fictional data only.

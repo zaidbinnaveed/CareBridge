@@ -88,7 +88,7 @@ export async function context(request: Request, principal: Principal): Promise<S
   // Sessions, sign-in steps and other anonymous calls always use the real clock;
   // only work done by a signed-in principal may be time-travelled (test mode).
   const override = principal.kind === 'anonymous' ? {} : clockOverride(request);
-  return contextFor(getApp().deps, principal, requestMeta(request), override);
+  return contextFor((await getApp()).deps, principal, requestMeta(request), override);
 }
 
 export async function anonymousContext(request: Request): Promise<ServiceContext> {
@@ -118,7 +118,7 @@ export async function sessionFromCookies(
   kind: AccountKind,
 ): Promise<Principal | null> {
   if (!cookieValue) return null;
-  const ctx = contextFor(getApp().deps, { kind: 'anonymous' });
+  const ctx = contextFor((await getApp()).deps, { kind: 'anonymous' });
   return auth.resolveSession(ctx, kind, cookieValue);
 }
 

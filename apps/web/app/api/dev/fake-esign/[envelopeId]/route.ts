@@ -11,7 +11,7 @@ import { appBaseUrl, getApp } from '@/server/runtime';
  */
 export const POST = (request: Request, ctx: RouteContext<'/api/dev/fake-esign/[envelopeId]'>) =>
   handle(async () => {
-    const fakes = getApp().deps.fakes;
+    const fakes = (await getApp()).deps.fakes;
     if (!fakes) throw new NotFoundError();
     const { envelopeId } = await ctx.params;
     const form = await request.formData();

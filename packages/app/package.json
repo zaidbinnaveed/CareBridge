@@ -8,11 +8,14 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:db": "node ../../scripts/test-db.mjs"
   },
   "dependencies": {
+    "@carebridge/db": "workspace:*",
     "@carebridge/domain": "workspace:*",
-    "@carebridge/integrations": "workspace:*"
+    "@carebridge/integrations": "workspace:*",
+    "pg-boss": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",

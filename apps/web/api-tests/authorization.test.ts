@@ -19,10 +19,17 @@ import {
   shifts,
   staffPrincipal,
   timesheets,
+  type App,
   type ServiceContext,
 } from '@carebridge/app';
 import { localDateInZone } from '@carebridge/domain';
-import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  createTestDatabase,
+  dropTestDatabase,
+  ensureTemplateDatabase,
+} from '@carebridge/db/testing';
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getApp } from '@/server/runtime';
 
 const API = join(import.meta.dirname, '..', 'app', 'api');
@@ -104,18 +111,38 @@ let world: {
   bellaDeviceId: string;
 };
 
+let app: App | undefined;
+let databaseName: string | undefined;
+
+afterAll(async () => {
+  try {
+    await app?.close();
+    if (databaseName) await dropTestDatabase(databaseName);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 beforeAll(async () => {
-  const app = getApp();
-  const { deps, store } = app;
+  if (process.env.CAREBRIDGE_TEST_DB === 'postgres') {
+    await ensureTemplateDatabase();
+    databaseName = 'carebridge_test_web_' + randomUUID().replaceAll('-', '');
+    vi.stubEnv('DATABASE_URL', await createTestDatabase(databaseName));
+  } else {
+    vi.stubEnv('DATABASE_URL', '');
+  }
+  app = await getApp();
+  const { deps, tables } = app;
   const anon = contextFor(deps, { kind: 'anonymous' });
   const cookie = async (kind: 'portal' | 'staff', email: string) =>
     `${kind === 'portal' ? 'cb_nurse' : 'cb_staff'}=${await auth.issueTestSession(anon, kind, email)}`;
+  const staff = await tables.staffUsers.all();
   const staffCtx = (role: string): ServiceContext => {
-    const s = store.t.staffUsers.all().find((u) => u.roles.includes(role as never))!;
+    const s = staff.find((u) => u.roles.includes(role as never))!;
     return contextFor(deps, staffPrincipal(s.id, s.roles));
   };
   const cc = staffCtx('CARE_COORDINATOR');
-  const bella = store.t.nurses.all().find((n) => n.displayName === 'Bella')!;
+  const bella = (await tables.nurses.all()).find((n) => n.displayName === 'Bella')!;
   const bellaPrincipal = {
     kind: 'nurse' as const,
     nurseId: bella.id,
@@ -123,9 +150,9 @@ beforeAll(async () => {
     actor: { kind: 'nurse' as const, nurseId: bella.id },
   };
   const bellaCtx = contextFor(deps, bellaPrincipal);
-  const episodeA = store.t.episodes
-    .all()
-    .sort((a, b) => a.episodeCode.localeCompare(b.episodeCode))[0]!;
+  const episodeA = (await tables.episodes.all()).sort((a, b) =>
+    a.episodeCode.localeCompare(b.episodeCode),
+  )[0]!;
   const now = Date.now();
   const mkShift = async (startOffsetMin: number) => {
     const s = await shifts.createShift(cc, {
@@ -159,7 +186,9 @@ beforeAll(async () => {
   await payouts.preparePayoutRun(staffCtx('BILLING'), today);
   await payouts.releasePayouts(staffCtx('OPS_EXEC'), today);
   await payouts.settleFakePayoutRail(staffCtx('OPS_EXEC'));
-  const payout = store.t.payouts.all().find((p) => p.nurseId === bella.id && p.status === 'PAID')!;
+  const payout = (await tables.payouts.all()).find(
+    (p) => p.nurseId === bella.id && p.status === 'PAID',
+  )!;
   // A current (future) shift: Bella can see its address and the episode channel.
   const current = await mkShift(24 * 60);
   await onboarding.uploadTaxForm(

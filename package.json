@@ -12,7 +12,8 @@
     "format": "prettier --write .",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "test:e2e": "turbo run test:e2e"
+    "test:e2e": "turbo run test:e2e",
+    "test:db": "turbo run test:db"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",

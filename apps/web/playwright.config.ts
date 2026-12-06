@@ -1,12 +1,18 @@
+import { randomUUID } from 'node:crypto';
+import { databaseUrl } from '@carebridge/db/testing';
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 3100;
+const databaseName = (process.env.CAREBRIDGE_E2E_DATABASE ??=
+  'carebridge_test_e2e_' + randomUUID().replaceAll('-', ''));
+const postgres = process.env.CAREBRIDGE_TEST_DB !== 'memory';
 
 // The test runner imports the development seed credentials (e2e/auth.e2e.ts),
 // which refuse to load outside development and test.
 (process.env as Record<string, string | undefined>).NODE_ENV ??= 'test';
 
 export default defineConfig({
+  ...(postgres ? { globalSetup: './e2e/database-cleanup.ts' } : {}),
   testDir: './e2e',
   // *.e2e.ts so Vitest's default *.test / *.spec globs never pick these up.
   testMatch: '**/*.e2e.ts',
@@ -28,12 +34,13 @@ export default defineConfig({
   // a test. It is a separate build in .next-e2e, compiled for NODE_ENV=test,
   // the only build that carries the test hooks (see next.config.ts).
   webServer: {
-    command: `node scripts/serve.ts build && node scripts/serve.ts start --port ${PORT}`,
+    command: `node scripts/serve.ts build && ${postgres ? 'node scripts/e2e-db.ts && ' : ''}node scripts/serve.ts start --port ${PORT}`,
     url: `http://localhost:${PORT}`,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
     timeout: 300_000,
     env: {
       NODE_ENV: 'test',
+      DATABASE_URL: postgres ? databaseUrl(databaseName) : '',
       CAREBRIDGE_E2E_BUILD: '1',
       ALLOW_REAL_PHI: 'false',
       CAREBRIDGE_TEST_MODE: '1',

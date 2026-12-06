@@ -35,8 +35,8 @@ clinical record**: one monorepo, one web app, five portals, one Postgres databas
 - Local commits are fine; never push or otherwise touch GitHub (the owner does that).
 - Never hard-code the business time zone (default `Asia/Karachi`) or other tunables: read them
   from SystemSetting (`readSystemSettings`) and pass them into the pure rules.
-- Downloads (Docker images, Prisma engine) are deferred by the owner: don't run `prisma`
-  commands or Docker until told to.
+- Stage 6 uses the pinned Docker Compose stack and the approved Prisma engine build.
+  See `docs/progress.md` for local setup and the Postgres test commands.
 - Next.js 16.4 may differ from your training data: check the version-matched docs in
   `apps/web/node_modules/next/dist/docs/` before using a Next API you're unsure of.
 
@@ -66,10 +66,10 @@ Portals: Nurse (P1) | Operations (P2) | Admin (P3) | Family (P4) | Partner (P5)
 | Database   | PostgreSQL + Prisma                                                                                                                       |
 | Auth       | In-house module on `node:crypto` (owner-approved swap for Auth.js), password + TOTP MFA; **separate** staff and portal account tables     |
 | Jobs       | pg-boss (Postgres-backed queue)                                                                                                           |
-| Files      | S3-compatible private bucket (MinIO locally), short-lived signed URLs                                                                     |
+| Files      | S3-compatible private bucket (SeaweedFS locally), short-lived signed URLs                                                                 |
 | UI         | Tailwind + shadcn/ui; nurse portal is a mobile-first installable PWA                                                                      |
 | Tests      | Vitest (domain, API); Playwright end to end (`*.e2e.ts`, named with requirement IDs)                                                      |
-| Local dev  | Docker Compose: Postgres, MinIO, Mailpit                                                                                                  |
+| Local dev  | Docker Compose: Postgres, SeaweedFS (S3), Mailpit                                                                                         |
 
 Swap a choice only with a note in the open questions. Package boundaries matter more than libraries.
 

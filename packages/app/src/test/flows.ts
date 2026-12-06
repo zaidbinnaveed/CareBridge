@@ -5,12 +5,12 @@ import * as shifts from '../services/shifts.ts';
 import { HOUR, PDF, type Harness } from './harness.ts';
 
 /** A new applicant (sign-up itself is covered by the auth tests). */
-export function createApplicant(
+export async function createApplicant(
   h: Harness,
   displayName: string,
   tier: 'RN' | 'LPN' | 'CNA' = 'RN',
 ) {
-  const account = h.store.t.portalAccounts.insert({
+  const account = await h.tables.portalAccounts.insert({
     type: 'NURSE',
     email: `${displayName.toLowerCase()}@nurse.test`,
     emailVerifiedAt: h.now,
@@ -30,7 +30,7 @@ export function createApplicant(
     smsConsentAt: null,
     deletedAt: null,
   });
-  const nurse = h.store.t.nurses.insert({
+  const nurse = await h.tables.nurses.insert({
     portalAccountId: account.id,
     legalName: `${displayName} Newcomer`,
     displayName,
@@ -72,8 +72,8 @@ export async function onboardToBench(
   displayName: string,
   tier: 'RN' | 'LPN' | 'CNA' = 'RN',
 ) {
-  const n = createApplicant(h, displayName, tier);
-  const me = h.nurse(displayName);
+  const n = await createApplicant(h, displayName, tier);
+  const me = await h.nurse(displayName);
   for (const type of CREDENTIAL_TYPES) {
     await onboarding.uploadCredentialDocument(me, upload(type), { body: PDF });
   }
@@ -97,10 +97,10 @@ export async function assignedShift(
   opts: { startInMs?: number; hours?: number; episode?: 0 | 1; replacementRequired?: boolean } = {},
 ) {
   const cc = h.staff('CARE_COORDINATOR');
-  const n = h.nurseByName(nurse)!;
+  const n = (await h.nurseByName(nurse))!;
   const start = new Date(h.now.getTime() + (opts.startInMs ?? 0));
   const shift = await shifts.createShift(cc, {
-    episodeId: h.episodes()[opts.episode ?? 0]!.id,
+    episodeId: (await h.episodes())[opts.episode ?? 0]!.id,
     roleTier: n.roleTier,
     startsAt: iso(start),
     endsAt: iso(new Date(start.getTime() + (opts.hours ?? 12) * HOUR)),

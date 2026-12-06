@@ -6,6 +6,15 @@ packages:
 # transitive) published less than 14 days ago. Value is in minutes.
 minimumReleaseAge: 20160
 
+# Install scripts: installs run with --ignore-scripts. The ONLY package allowed
+# to build is @prisma/engines, whose postinstall downloads the Prisma schema
+# engine (owner approval, Stage 6, 2026-11-28). Run it with
+# `pnpm.cmd rebuild @prisma/engines`.
+# `prisma` itself is denied: its preinstall only checks Node/TypeScript versions.
+allowBuilds:
+  '@prisma/engines': true
+  prisma: false
+
 # Exact versions only; every workspace package references these via "catalog:".
 savePrefix: ''
 
@@ -26,6 +35,7 @@ catalog:
   globals: 17.14.0
   next: 16.4.6
   pg: 8.23.1
+  pg-boss: 12.38.2
   prettier: 3.10.1
   prisma: 7.10.1
   react: 19.3.1

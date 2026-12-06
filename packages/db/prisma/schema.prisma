@@ -336,24 +336,24 @@ enum AuditActorType {
 // ---------------------------------------------------------------------------
 
 model StaffUser {
-  id           String        @id @default(uuid(7)) @db.Uuid
-  email        String        @unique
-  firstName    String
-  lastName     String
-  status       AccountStatus @default(INVITED)
+  id               String        @id @default(uuid(7)) @db.Uuid
+  email            String        @unique
+  firstName        String
+  lastName         String
+  status           AccountStatus @default(INVITED)
   // Password + TOTP MFA (M2). scrypt hash only, never the password.
-  passwordHash String?
+  passwordHash     String?
   /// AES-256-GCM encrypted TOTP secret.
-  mfaSecretEnc String?
-  mfaEnabledAt DateTime?     @db.Timestamptz(3)
+  mfaSecretEnc     String?
+  mfaEnabledAt     DateTime?     @db.Timestamptz(3)
   /// Last accepted TOTP step: a code is never accepted twice.
-  mfaLastStep  Int?
-  failedLoginCount Int       @default(0)
-  lockedUntil  DateTime?     @db.Timestamptz(3)
-  lastLoginAt  DateTime?     @db.Timestamptz(3)
-  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
-  deletedAt    DateTime?     @db.Timestamptz(3)
+  mfaLastStep      Int?
+  failedLoginCount Int           @default(0)
+  lockedUntil      DateTime?     @db.Timestamptz(3)
+  lastLoginAt      DateTime?     @db.Timestamptz(3)
+  createdAt        DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime      @updatedAt @db.Timestamptz(3)
+  deletedAt        DateTime?     @db.Timestamptz(3)
 
   roles                  StaffUserRole[]
   sessions               StaffSession[]
@@ -401,29 +401,29 @@ model StaffUserRole {
 /// One login per external person (nurse, family member or payer, partner staff).
 /// Kept separate from StaffUser: external and internal users never share a login model.
 model PortalAccount {
-  id              String            @id @default(uuid(7)) @db.Uuid
-  type            PortalAccountType
-  email           String            @unique
-  emailVerifiedAt DateTime?         @db.Timestamptz(3)
+  id               String            @id @default(uuid(7)) @db.Uuid
+  type             PortalAccountType
+  email            String            @unique
+  emailVerifiedAt  DateTime?         @db.Timestamptz(3)
   /// N-1.3: a new email waits here until verified.
-  pendingEmail    String?
-  phone           String?
-  status          AccountStatus     @default(INVITED)
-  passwordHash    String?
-  mfaSecretEnc    String?
-  mfaEnabledAt    DateTime?         @db.Timestamptz(3)
-  mfaLastStep     Int?
-  failedLoginCount Int              @default(0)
-  lockedUntil     DateTime?         @db.Timestamptz(3)
-  lastLoginAt     DateTime?         @db.Timestamptz(3)
+  pendingEmail     String?
+  phone            String?
+  status           AccountStatus     @default(INVITED)
+  passwordHash     String?
+  mfaSecretEnc     String?
+  mfaEnabledAt     DateTime?         @db.Timestamptz(3)
+  mfaLastStep      Int?
+  failedLoginCount Int               @default(0)
+  lockedUntil      DateTime?         @db.Timestamptz(3)
+  lastLoginAt      DateTime?         @db.Timestamptz(3)
   /// Privacy boundary #7: alerts by email / SMS only with recorded consent.
-  emailConsent    Boolean           @default(false)
-  emailConsentAt  DateTime?         @db.Timestamptz(3)
-  smsConsent      Boolean           @default(false)
-  smsConsentAt    DateTime?         @db.Timestamptz(3)
-  createdAt       DateTime          @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime          @updatedAt @db.Timestamptz(3)
-  deletedAt       DateTime?         @db.Timestamptz(3)
+  emailConsent     Boolean           @default(false)
+  emailConsentAt   DateTime?         @db.Timestamptz(3)
+  smsConsent       Boolean           @default(false)
+  smsConsentAt     DateTime?         @db.Timestamptz(3)
+  createdAt        DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime          @updatedAt @db.Timestamptz(3)
+  deletedAt        DateTime?         @db.Timestamptz(3)
 
   nurseProfile       NurseProfile?
   sessions           PortalSession[]
@@ -431,7 +431,7 @@ model PortalAccount {
   emailVerifications EmailVerificationToken[]
   familyPayerContact FamilyPayerContact?
   partnerContact     PartnerContact?
-  channelMessages    ChannelMessage[]    @relation("ChannelMessagePortalAuthor")
+  channelMessages    ChannelMessage[]         @relation("ChannelMessagePortalAuthor")
 }
 
 // ---------------------------------------------------------------------------
@@ -507,21 +507,21 @@ model EmailVerificationToken {
 }
 
 model Household {
-  id               String    @id @default(uuid(7)) @db.Uuid
-  name             String
+  id           String    @id @default(uuid(7)) @db.Uuid
+  name         String
   // Service address (operational; nurses see it for assigned shifts only).
-  addressLine1     String
-  addressLine2     String?
-  city             String
-  region           String
-  postalCode       String
+  addressLine1 String
+  addressLine2 String?
+  city         String
+  region       String
+  postalCode   String
   // Geocoded service location, used for the clock-in geofence.
-  latitude         Decimal   @db.Decimal(9, 6)
-  longitude        Decimal   @db.Decimal(9, 6)
-  timeZone         String
-  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
-  deletedAt        DateTime? @db.Timestamptz(3)
+  latitude     Decimal   @db.Decimal(9, 6)
+  longitude    Decimal   @db.Decimal(9, 6)
+  timeZone     String
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt    DateTime? @db.Timestamptz(3)
 
   members  Member[]
   contacts FamilyPayerContact[]
@@ -666,9 +666,9 @@ model Episode {
   updatedAt                DateTime        @updatedAt @db.Timestamptz(3)
   deletedAt                DateTime?       @db.Timestamptz(3)
 
-  household      Household           @relation(fields: [householdId], references: [id])
-  member         Member              @relation(fields: [memberId], references: [id])
-  coordinator    StaffUser?          @relation("EpisodeCoordinator", fields: [coordinatorId], references: [id])
+  household      Household       @relation(fields: [householdId], references: [id])
+  member         Member          @relation(fields: [memberId], references: [id])
+  coordinator    StaffUser?      @relation("EpisodeCoordinator", fields: [coordinatorId], references: [id])
   lead           Lead?
   quotes         Quote[]
   rateSheets     RateSheet[]
@@ -817,12 +817,12 @@ model ChangeOrder {
 // ---------------------------------------------------------------------------
 
 model RetainerWallet {
-  id               String   @id @default(uuid(7)) @db.Uuid
-  episodeId        String   @unique @db.Uuid
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  episodeId          String   @unique @db.Uuid
   /// Balance the family is asked to keep funded. Balance itself = sum of ledger.
-  targetBalanceCents Int    @default(0)
-  createdAt        DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
+  targetBalanceCents Int      @default(0)
+  createdAt          DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @db.Timestamptz(3)
 
   episode       Episode       @relation(fields: [episodeId], references: [id])
   ledgerEntries LedgerEntry[]
@@ -943,49 +943,49 @@ model Zone {
 }
 
 model NurseProfile {
-  id                  String        @id @default(uuid(7)) @db.Uuid
-  portalAccountId     String        @unique @db.Uuid
-  legalName           String
-  displayName         String
-  roleTier            NurseRoleTier
-  stage               NurseStage    @default(APPLIED)
-  stageChangedAt      DateTime      @default(now()) @db.Timestamptz(3)
-  zoneId              String?       @db.Uuid
-  languages           String[]
-  specialties         String[]
+  id                    String           @id @default(uuid(7)) @db.Uuid
+  portalAccountId       String           @unique @db.Uuid
+  legalName             String
+  displayName           String
+  roleTier              NurseRoleTier
+  stage                 NurseStage       @default(APPLIED)
+  stageChangedAt        DateTime         @default(now()) @db.Timestamptz(3)
+  zoneId                String?          @db.Uuid
+  languages             String[]
+  specialties           String[]
   /// Weekly availability pattern: day-of-week x time windows.
-  availability        Json          @default("[]")
+  availability          Json             @default("[]")
   /// Contractor hourly pay rate (master plan assumption 4).
-  hourlyRateCents     Int?
-  taxFormsComplete    Boolean       @default(false)
-  taxFormsCompletedAt DateTime?     @db.Timestamptz(3)
-  benchHoldReason     String?
-  benchHoldSource     BenchHoldSource?
-  benchHoldStartedAt  DateTime?     @db.Timestamptz(3)
+  hourlyRateCents       Int?
+  taxFormsComplete      Boolean          @default(false)
+  taxFormsCompletedAt   DateTime?        @db.Timestamptz(3)
+  benchHoldReason       String?
+  benchHoldSource       BenchHoldSource?
+  benchHoldStartedAt    DateTime?        @db.Timestamptz(3)
   /// Executive lift of an executive hold: recorded reason and the credentials that
   /// must be re-verified first (empty = none). Pending until those are verified.
   benchHoldLiftReason   String?
   benchHoldLiftRequires CredentialType[]
   /// Set when an executive reactivates an Inactive nurse; only later
   /// verifications and signatures count towards the bench.
-  reactivatedAt       DateTime?     @db.Timestamptz(3)
-  createdAt           DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt           DateTime      @updatedAt @db.Timestamptz(3)
-  deletedAt           DateTime?     @db.Timestamptz(3)
+  reactivatedAt         DateTime?        @db.Timestamptz(3)
+  createdAt             DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime         @updatedAt @db.Timestamptz(3)
+  deletedAt             DateTime?        @db.Timestamptz(3)
 
-  portalAccount          PortalAccount            @relation(fields: [portalAccountId], references: [id])
-  zone                   Zone?                    @relation(fields: [zoneId], references: [id])
-  credentials            Credential[]
-  taxFormDocuments       TaxFormDocument[]
-  contractorAgreements   ContractorAgreement[]
+  portalAccount           PortalAccount            @relation(fields: [portalAccountId], references: [id])
+  zone                    Zone?                    @relation(fields: [zoneId], references: [id])
+  credentials             Credential[]
+  taxFormDocuments        TaxFormDocument[]
+  contractorAgreements    ContractorAgreement[]
   privacyAcknowledgements PrivacyAcknowledgement[]
-  shiftAssignments       ShiftAssignment[]
-  clockEvents            ClockEvent[]
-  geoExceptions          GeoException[]
-  checklistCompletions   ChecklistCompletion[]
-  timesheets             Timesheet[]
-  payouts                Payout[]
-  tasks                  Task[]
+  shiftAssignments        ShiftAssignment[]
+  clockEvents             ClockEvent[]
+  geoExceptions           GeoException[]
+  checklistCompletions    ChecklistCompletion[]
+  timesheets              Timesheet[]
+  payouts                 Payout[]
+  tasks                   Task[]
 
   @@index([stage])
   @@index([zoneId])
@@ -1014,10 +1014,10 @@ model Credential {
 }
 
 model CredentialDocument {
-  id               String   @id @default(uuid(7)) @db.Uuid
-  credentialId     String   @db.Uuid
+  id               String    @id @default(uuid(7)) @db.Uuid
+  credentialId     String    @db.Uuid
   /// Object key in the private bucket; served only via short-lived signed URLs.
-  storageKey       String   @unique
+  storageKey       String    @unique
   originalFilename String
   mimeType         String
   sizeBytes        Int
@@ -1148,18 +1148,18 @@ model Shift {
 
 /// At most one ASSIGNED row per shift (partial unique index in the migration).
 model ShiftAssignment {
-  id            String           @id @default(uuid(7)) @db.Uuid
-  shiftId       String           @db.Uuid
-  nurseId       String           @db.Uuid
-  assignedById  String           @db.Uuid
-  status        AssignmentStatus @default(ASSIGNED)
-  assignedAt    DateTime         @default(now()) @db.Timestamptz(3)
-  releasedAt    DateTime?        @db.Timestamptz(3)
-  releaseReason String?
+  id                 String           @id @default(uuid(7)) @db.Uuid
+  shiftId            String           @db.Uuid
+  nurseId            String           @db.Uuid
+  assignedById       String           @db.Uuid
+  status             AssignmentStatus @default(ASSIGNED)
+  assignedAt         DateTime         @default(now()) @db.Timestamptz(3)
+  releasedAt         DateTime?        @db.Timestamptz(3)
+  releaseReason      String?
   /// Owner decision 2026-11-28: a Care Coordinator assigned a HIGHER tier than the shift needs.
   tierOverrideReason String?
-  createdAt     DateTime         @default(now()) @db.Timestamptz(3)
-  updatedAt     DateTime         @updatedAt @db.Timestamptz(3)
+  createdAt          DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime         @updatedAt @db.Timestamptz(3)
 
   shift      Shift        @relation(fields: [shiftId], references: [id])
   nurse      NurseProfile @relation(fields: [nurseId], references: [id])
@@ -1214,11 +1214,11 @@ model GeoException {
 }
 
 model ChecklistCompletion {
-  id                 String    @id @default(uuid(7)) @db.Uuid
-  shiftId            String    @db.Uuid
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  shiftId            String   @db.Uuid
   itemKey            String
-  completedByNurseId String    @db.Uuid
-  completedAt        DateTime  @default(now()) @db.Timestamptz(3)
+  completedByNurseId String   @db.Uuid
+  completedAt        DateTime @default(now()) @db.Timestamptz(3)
 
   shift       Shift        @relation(fields: [shiftId], references: [id])
   completedBy NurseProfile @relation(fields: [completedByNurseId], references: [id])
@@ -1231,27 +1231,27 @@ model ChecklistCompletion {
 // ---------------------------------------------------------------------------
 
 model Timesheet {
-  id                 String          @id @default(uuid(7)) @db.Uuid
-  shiftId            String          @unique @db.Uuid
-  nurseId            String          @db.Uuid
-  clinicalMinutes    Int             @default(0)
-  nonClinicalMinutes Int             @default(0)
+  id                 String                    @id @default(uuid(7)) @db.Uuid
+  shiftId            String                    @unique @db.Uuid
+  nurseId            String                    @db.Uuid
+  clinicalMinutes    Int                       @default(0)
+  nonClinicalMinutes Int                       @default(0)
   surchargeTags      SurchargeTag[]
-  status             TimesheetStatus @default(DRAFT)
+  status             TimesheetStatus           @default(DRAFT)
   exceptionReason    TimesheetExceptionReason?
   /// Clocked minus scheduled minutes (BR-9).
-  varianceMinutes    Int             @default(0)
-  submittedAt        DateTime?       @db.Timestamptz(3)
+  varianceMinutes    Int                       @default(0)
+  submittedAt        DateTime?                 @db.Timestamptz(3)
   /// Set on first approval; cleared again if an approver returns it (N-5.4).
-  lockedAt           DateTime?       @db.Timestamptz(3)
-  createdAt          DateTime        @default(now()) @db.Timestamptz(3)
-  updatedAt          DateTime        @updatedAt @db.Timestamptz(3)
+  lockedAt           DateTime?                 @db.Timestamptz(3)
+  createdAt          DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime                  @updatedAt @db.Timestamptz(3)
 
-  shift       Shift               @relation(fields: [shiftId], references: [id])
-  nurse       NurseProfile        @relation(fields: [nurseId], references: [id])
-  approvals   TimesheetApproval[]
-  payoutItem  PayoutItem?
-  tasks       Task[]
+  shift      Shift               @relation(fields: [shiftId], references: [id])
+  nurse      NurseProfile        @relation(fields: [nurseId], references: [id])
+  approvals  TimesheetApproval[]
+  payoutItem PayoutItem?
+  tasks      Task[]
 
   @@index([nurseId, status])
 }
@@ -1457,14 +1457,14 @@ model HolidayCalendar {
 
 /// Opening hours per ISO weekday (1 = Monday ... 7 = Sunday), in minutes after local midnight.
 model BusinessHoursCalendar {
-  id         String   @id @default(uuid(7)) @db.Uuid
-  dayOfWeek  Int      @unique
-  isOpen     Boolean  @default(true)
-  opensAtMin Int?
+  id          String   @id @default(uuid(7)) @db.Uuid
+  dayOfWeek   Int      @unique
+  isOpen      Boolean  @default(true)
+  opensAtMin  Int?
   closesAtMin Int?
-  timeZone   String
-  createdAt  DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+  timeZone    String
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
 }
 
 model ZipAllowlist {

@@ -4,11 +4,13 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": [".next/**", "!.next/cache/**", "dist/**"]
+      "outputs": [".next/**", "!.next/cache/**", "dist/**"],
+      "passThroughEnv": ["DATABASE_URL", "CAREBRIDGE_SECRET_KEY", "APP_BASE_URL"]
     },
     "dev": {
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "passThroughEnv": ["DATABASE_URL", "CAREBRIDGE_SECRET_KEY", "APP_BASE_URL"]
     },
     "typecheck": {
       "dependsOn": ["^typecheck"]
@@ -18,7 +20,12 @@
       "outputs": []
     },
     "test:e2e": {
-      "cache": false
+      "cache": false,
+      "passThroughEnv": ["DATABASE_URL", "CAREBRIDGE_TEST_DB"]
+    },
+    "test:db": {
+      "cache": false,
+      "passThroughEnv": ["DATABASE_URL"]
     }
   }
 }

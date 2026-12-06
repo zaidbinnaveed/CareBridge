@@ -1,6 +1,8 @@
 /**
- * In-memory development seed. FICTIONAL DATA ONLY (names, .test emails,
- * 555-01xx phones, made-up addresses). Mirrors packages/db/prisma/seed.ts:
+ * Development and test seed, written through the raw tables (./tables.ts) so
+ * the same data lands in memory or in Postgres. FICTIONAL DATA ONLY (names,
+ * .test emails, 555-01xx phones, made-up addresses). Mirrors
+ * packages/db/prisma/seed.ts (the `prisma db seed` of a local database):
  * one staff user per role, 2 households with Active episodes (one
  * round-the-clock), 10 nurses across all stages, zones, the checklist
  * template and the SystemSetting defaults (currency PKR, owner decision
@@ -22,7 +24,7 @@ import {
   type NurseStage,
   type RoleKey,
 } from '@carebridge/domain';
-import type { MemoryStore } from './store.ts';
+import type { DataTables } from './tables.ts';
 
 export interface SeedAuth {
   /** Hash of the shared development password. */
@@ -151,21 +153,25 @@ export const SEED_EPISODES = [
 
 const DAY = 86_400_000;
 
-export function seedMemoryStore(store: MemoryStore, auth: SeedAuth | null): void {
-  const t = store.t;
-  const now = store.now();
+export async function seedDevelopmentData(
+  t: DataTables,
+  now: Date,
+  auth: SeedAuth | null,
+): Promise<void> {
   const days = (n: number) => new Date(now.getTime() + n * DAY);
 
-  for (const row of defaultSystemSettingRows()) t.settings.set(row.key, row);
-  const timeZone = String(t.settings.get('business.timeZone')?.value);
+  for (const row of defaultSystemSettingRows()) await t.settings.upsert(row);
+  const timeZone = String(
+    (await t.settings.list()).find((r) => r.key === 'business.timeZone')?.value,
+  );
   const today = localDateInZone(now, timeZone);
   const dateOnly = (n: number) => new Date(`${addDays(today, n)}T00:00:00Z`);
 
   const zones = {
-    North: t.zones.insert({ name: 'North' }).id,
-    South: t.zones.insert({ name: 'South' }).id,
+    North: (await t.zones.insert({ name: 'North' })).id,
+    South: (await t.zones.insert({ name: 'South' })).id,
   };
-  t.checklistTemplates.insert({
+  await t.checklistTemplates.insert({
     name: 'Standard shift',
     version: 1,
     items: [
@@ -187,7 +193,7 @@ export function seedMemoryStore(store: MemoryStore, auth: SeedAuth | null): void
 
   const staffIds = new Map<RoleKey, string>();
   for (const s of SEED_STAFF) {
-    const row = t.staffUsers.insert({
+    const row = await t.staffUsers.insert({
       email: s.email,
       firstName: s.firstName,
       lastName: s.lastName,
@@ -201,8 +207,8 @@ export function seedMemoryStore(store: MemoryStore, auth: SeedAuth | null): void
   const coordinatorId = staffIds.get('CARE_COORDINATOR') as string;
   const clinicalExecId = staffIds.get('CLINICAL_EXEC') as string;
 
-  SEED_EPISODES.forEach((e, i) => {
-    const household = t.households.insert({
+  for (const [i, e] of SEED_EPISODES.entries()) {
+    const household = await t.households.insert({
       name: e.household,
       addressLine1: e.addressLine1,
       addressLine2: null,
@@ -213,8 +219,8 @@ export function seedMemoryStore(store: MemoryStore, auth: SeedAuth | null): void
       longitude: e.longitude,
       timeZone,
     });
-    const member = t.members.insert({ householdId: household.id, ...e.member });
-    const episode = t.episodes.insert({
+    const member = await t.members.insert({ householdId: household.id, ...e.member });
+    const episode = await t.episodes.insert({
       episodeCode: formatEpisodeId(Number(today.slice(0, 4)), i + 1),
       householdId: household.id,
       memberId: member.id,
@@ -225,12 +231,12 @@ export function seedMemoryStore(store: MemoryStore, auth: SeedAuth | null): void
       carePlanCreated: true,
       legalHold: false,
     });
-    t.channels.insert({ episodeId: episode.id });
-  });
+    await t.channels.insert({ episodeId: episode.id });
+  }
 
-  SEED_NURSES.forEach((n, i) => {
+  for (const [i, n] of SEED_NURSES.entries()) {
     const seq = String(i + 1).padStart(2, '0');
-    const account = t.portalAccounts.insert({
+    const account = await t.portalAccounts.insert({
       type: 'NURSE',
       email: `${n.first.toLowerCase()}.${n.last.toLowerCase()}@nurse.test`,
       emailVerifiedAt: days(-60),
@@ -245,7 +251,7 @@ export function seedMemoryStore(store: MemoryStore, auth: SeedAuth | null): void
       ...authFields,
     });
     const hold = n.stage === 'BENCH_HOLD';
-    const nurse = t.nurses.insert({
+    const nurse = await t.nurses.insert({
       portalAccountId: account.id,
       legalName: `${n.first} ${n.last}`,
       displayName: n.first,
@@ -278,7 +284,7 @@ export function seedMemoryStore(store: MemoryStore, auth: SeedAuth | null): void
 
     for (const type of CREDENTIAL_TYPES) {
       const c = credentialFor(n.stage, type, i);
-      const cred = t.credentials.insert({
+      const cred = await t.credentials.insert({
         nurseId: nurse.id,
         type,
         status: c.status,
@@ -290,7 +296,7 @@ export function seedMemoryStore(store: MemoryStore, auth: SeedAuth | null): void
       });
       if (c.status !== 'MISSING' && c.issued !== null && c.expires !== null) {
         const ext = 'pdf';
-        t.credentialDocuments.insert({
+        await t.credentialDocuments.insert({
           credentialId: cred.id,
           storageKey: `credentials/${nurse.id}/${cred.id}/seed.${ext}`,
           originalFilename: `${type.toLowerCase()}.${ext}`,
@@ -307,7 +313,7 @@ export function seedMemoryStore(store: MemoryStore, auth: SeedAuth | null): void
     const signed = ['BENCH_APPROVED', 'BENCH_HOLD', 'INACTIVE'].includes(n.stage);
     if (signed || n.stage === 'CONTRACT_SENT') {
       for (const kind of ['CONTRACTOR', 'PRIVACY'] as const) {
-        t.agreements.insert({
+        await t.agreements.insert({
           kind,
           nurseId: nurse.id,
           envelopeId: `seed-env-${kind.toLowerCase()}-${seq}`,
@@ -318,7 +324,7 @@ export function seedMemoryStore(store: MemoryStore, auth: SeedAuth | null): void
         });
       }
     }
-  });
+  }
 }
 
 /** Credential state consistent with the stage (relative days from today). */
@@ -353,5 +359,33 @@ function credentialFor(
       return type === 'CPR'
         ? { ...verified, status: 'EXPIRED', issued: -730, expires: -3 }
         : verified;
+  }
+}
+
+/**
+ * A local database seeded by `prisma db seed` (packages/db) holds the same
+ * fictional people without passwords. This gives exactly those seeded
+ * accounts the development sign-in credentials, and only while they have no
+ * password yet. Development and test only: the caller passes `auth` only
+ * outside production.
+ */
+export async function applyDevelopmentSignIn(t: DataTables, auth: SeedAuth): Promise<void> {
+  const fields = {
+    passwordHash: auth.passwordHash,
+    mfaSecretEnc: auth.mfaSecretEnc,
+    mfaEnabledAt: new Date(),
+  };
+  const staffEmails = new Set(SEED_STAFF.map((s) => s.email));
+  for (const s of await t.staffUsers.all()) {
+    if (staffEmails.has(s.email) && s.passwordHash === null)
+      await t.staffUsers.update(s.id, fields);
+  }
+  const nurseEmails = new Set(
+    SEED_NURSES.map((n) => `${n.first.toLowerCase()}.${n.last.toLowerCase()}@nurse.test`),
+  );
+  for (const a of await t.portalAccounts.all()) {
+    if (nurseEmails.has(a.email) && a.passwordHash === null) {
+      await t.portalAccounts.update(a.id, fields);
+    }
   }
 }

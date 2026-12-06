@@ -1,5 +1,5 @@
 /**
- * Private object storage (credential documents, remittance PDFs). MinIO
+ * Private object storage (credential documents, remittance PDFs). SeaweedFS
  * locally, any S3-compatible bucket later. Objects are never public: they are
  * read only through short-lived signed URLs (privacy boundary #6).
  */

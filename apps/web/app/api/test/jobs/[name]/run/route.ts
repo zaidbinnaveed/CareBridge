@@ -15,7 +15,7 @@ export const POST = (request: Request, ctx: RouteContext<'/api/test/jobs/[name]/
     requireTestMode();
     if (!testMode()) return null;
     const input = await body(request, schema);
-    return getScheduler().runNow((await ctx.params).name, {
+    return (await getScheduler()).runNow((await ctx.params).name, {
       ...(input.asOf ? { now: new Date(input.asOf) } : {}),
       params: input.params,
     });

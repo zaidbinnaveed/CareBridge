@@ -33,9 +33,17 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
 
-      # --ignore-scripts: no dependency install scripts are approved (see docs/progress.md).
+      # Install without scripts. Only the Prisma engine download is approved.
+      # Client generation needs a URL for config validation, but never connects.
       - name: Install
         run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Generate Prisma client
+        env:
+          DATABASE_URL: postgresql://localhost/carebridge
+        run: |
+          pnpm rebuild @prisma/engines
+          pnpm --filter @carebridge/db generate
 
       - name: Lint
         run: pnpm lint

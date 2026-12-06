@@ -1,8 +1,6 @@
 /**
- * Background jobs. `JobScheduler` is the interface; Phase 1 runs on
- * `InMemoryJobScheduler` (timers in this process). Stage 6 adds a pg-boss
- * implementation (Postgres-backed queue, cron via `toCron`) behind the same
- * interface.
+ * Job definitions and the shared audited runner. The in-memory scheduler can
+ * arm local timers, and PgBossJobScheduler uses the runner for Postgres jobs.
  *
  * Every run happens as a SYSTEM principal named after the job, is audited
  * (`job.run`), never overlaps with itself, and records its outcome. `runNow`
@@ -118,8 +116,9 @@ export class InMemoryJobScheduler implements JobScheduler {
     if (!job) throw new NotFoundError(`no job ${name}`);
     // Never overlap with itself: wait for a run in progress, then run again.
     const previous = this.#running.get(name);
-    if (previous) await previous.catch(() => undefined);
-    const run = this.#execute(job, options);
+    const run = (previous ?? Promise.resolve())
+      .catch(() => undefined)
+      .then(() => this.#execute(job, options));
     this.#running.set(name, run);
     try {
       return await run;

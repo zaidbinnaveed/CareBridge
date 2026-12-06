@@ -7,5 +7,5 @@ import { getScheduler } from '@/server/runtime';
 export const POST = (request: Request, ctx: RouteContext<'/api/staff/jobs/[name]/run'>) =>
   handle(async () => {
     const service = await staffContext(request);
-    return jobs.runJobNow(service, getScheduler(), (await ctx.params).name);
+    return jobs.runJobNow(service, await getScheduler(), (await ctx.params).name);
   });

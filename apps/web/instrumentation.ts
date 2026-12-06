@@ -1,11 +1,7 @@
-/**
- * Runs once when the Next server starts (before it handles requests): starts
- * the background job timers. Test mode never starts them; the e2e suite
- * triggers jobs itself, time-travelled, so runs are deterministic.
- */
+/** Initialise storage before requests and start background jobs outside tests. */
 export async function register() {
-  if (process.env.NEXT_RUNTIME !== 'nodejs') return;
-  if (process.env.CAREBRIDGE_TEST_MODE === '1') return;
-  const { getScheduler } = await import('./server/runtime');
-  await getScheduler().start();
+  if (process.env.NEXT_RUNTIME !== 'nodejs' || process.env.CAREBRIDGE_BUILDING === '1') return;
+  const { getApp, getScheduler, testMode } = await import('./server/runtime');
+  await getApp();
+  if (!testMode()) await (await getScheduler()).start();
 }

@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
   },
   "scripts": {
     "generate": "prisma generate",
@@ -13,8 +14,9 @@
     "migrate:deploy": "prisma migrate deploy",
     "seed": "prisma db seed",
     "db:reset": "prisma migrate reset --force",
-    "typecheck": "tsc --noEmit -p tsconfig.nogen.json",
-    "test": "vitest run"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:db": "node ../../scripts/test-db.mjs"
   },
   "dependencies": {
     "@carebridge/domain": "workspace:*",

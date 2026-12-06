@@ -9,10 +9,12 @@
     "start": "node scripts/serve.ts start",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run --passWithNoTests",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:db": "node ../../scripts/test-db.mjs"
   },
   "dependencies": {
     "@carebridge/app": "workspace:*",
+    "@carebridge/db": "workspace:*",
     "@carebridge/domain": "workspace:*",
     "@carebridge/integrations": "workspace:*",
     "@carebridge/ui": "workspace:*",
