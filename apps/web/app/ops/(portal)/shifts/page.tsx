@@ -9,12 +9,21 @@ import { formatDateTime, formatTime, wallTimeNow } from '@/lib/format';
 import { SHIFT_STATUS, labelOf } from '@/lib/labels';
 import { staffPage } from '@/server/page';
 
-export default async function OpsShiftsPage() {
+export default async function OpsShiftsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ episode?: string }>;
+}) {
+  const { episode } = await searchParams;
+  const selectedEpisode =
+    typeof episode === 'string' && /^[0-9a-f-]{36}$/i.test(episode) ? episode : undefined;
   const ctx = await staffPage('ops');
   const tz = (await staffSettings(ctx)).settings.businessTimeZone;
   const [episodes, list, nurses] = await Promise.all([
     readOrForbidden(() => shifts.listEpisodes(ctx)),
-    readOrForbidden(() => shifts.listStaffShifts(ctx)),
+    readOrForbidden(() =>
+      shifts.listStaffShifts(ctx, selectedEpisode ? { episodeId: selectedEpisode } : {}),
+    ),
     readOrForbidden(() => shifts.listAssignableNurses(ctx)),
   ]);
   const isCc = ctx.principal.actor.roles.includes('CARE_COORDINATOR');
@@ -42,8 +51,11 @@ export default async function OpsShiftsPage() {
             <CardTitle>New shift</CardTitle>
             <ShiftCreateForm
               episodes={episodes
-                .filter((e) => e.stage === 'ACTIVE')
+                .filter(
+                  (e) => e.stage === 'ACTIVE' && e.coordinatorId === ctx.principal.staffUserId,
+                )
                 .map((e) => ({ id: e.id, label: `${e.episodeCode} · ${e.patientLabel}` }))}
+              defaultEpisodeId={selectedEpisode}
               timeZone={tz}
               defaultStart={defaultStart}
             />

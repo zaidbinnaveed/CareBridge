@@ -9,3 +9,23 @@ export { allocateRecordId, type SqlRunner } from './record-ids.ts';
 export { readSystemSettings, type SystemSettingReader } from './settings.ts';
 export { Prisma } from './generated/prisma/client.ts';
 export { goLiveGateItemKey } from './go-live-gate-keys.ts';
+export type {
+  Agreement,
+  BusinessHoursCalendar,
+  ChangeOrder,
+  ComplexityBandConfig,
+  FamilyPayerContact,
+  HolidayCalendar,
+  Lead,
+  LedgerEntry,
+  NteCap,
+  Payment,
+  Quote,
+  QuoteVersion,
+  RateSheet,
+  RateTable,
+  RateVersion,
+  Referral,
+  RetainerWallet,
+  ZipAllowlist,
+} from './generated/prisma/client.ts';

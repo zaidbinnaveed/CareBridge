@@ -11,6 +11,7 @@
  *   - The audit log is append-only: no update or delete exists.
  *   - Soft delete only (`deletedAt`); there is no hard delete for business rows.
  */
+import type { OperationsRepository } from './operations-data.ts';
 import type {
   AgreementKind,
   AuditLogRow,
@@ -242,6 +243,7 @@ export interface Repositories {
   readonly portalTrustedDevices: TrustedDeviceRepository;
   readonly emailVerifications: EmailVerificationRepository;
   readonly episodes: EpisodeRepository;
+  readonly operations: OperationsRepository;
   readonly channels: ChannelRepository;
   readonly nurses: NurseRepository;
   readonly credentials: CredentialRepository;

@@ -9,6 +9,27 @@
  *     throws. Transactions are serialized with a lock (the store is shared by
  *     every request in the process); nested calls join the outer one.
  */
+import { formatRecordId, yearInTimeZone } from '@carebridge/domain';
+import type {
+  Agreement,
+  BusinessHoursCalendar,
+  ChangeOrder,
+  ComplexityBandConfig,
+  FamilyPayerContact,
+  HolidayCalendar,
+  Lead,
+  LedgerEntry,
+  NteCap,
+  Payment,
+  Quote,
+  QuoteVersion,
+  RateSheet,
+  RateTable,
+  RateVersion,
+  Referral,
+  RetainerWallet,
+  ZipAllowlist,
+} from '@carebridge/db';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import type {
@@ -224,6 +245,34 @@ export class MemoryStore {
         now,
         uniqueBy('episodeCode', (r) => r.episodeCode),
       ).withTimestamps(),
+      operationsSequence: new Map<string, number>(),
+      opsLead: new Table<Lead>('Lead', now).withTimestamps(),
+      opsReferral: new Table<Referral>('Referral', now).withTimestamps(),
+      opsFamilyPayerContact: new Table<FamilyPayerContact>(
+        'FamilyPayerContact',
+        now,
+      ).withTimestamps(),
+      opsBusinessHoursCalendar: new Table<BusinessHoursCalendar>(
+        'BusinessHoursCalendar',
+        now,
+      ).withTimestamps(),
+      opsHolidayCalendar: new Table<HolidayCalendar>('HolidayCalendar', now).withTimestamps(),
+      opsZipAllowlist: new Table<ZipAllowlist>('ZipAllowlist', now).withTimestamps(),
+      opsComplexityBandConfig: new Table<ComplexityBandConfig>(
+        'ComplexityBandConfig',
+        now,
+      ).withTimestamps(),
+      opsRateTable: new Table<RateTable>('RateTable', now).withTimestamps(),
+      opsRateVersion: new Table<RateVersion>('RateVersion', now).withCreatedAt(),
+      opsQuote: new Table<Quote>('Quote', now).withTimestamps(),
+      opsQuoteVersion: new Table<QuoteVersion>('QuoteVersion', now).withCreatedAt(),
+      opsAgreement: new Table<Agreement>('Agreement', now).withTimestamps(),
+      opsRateSheet: new Table<RateSheet>('RateSheet', now).withCreatedAt(),
+      opsChangeOrder: new Table<ChangeOrder>('ChangeOrder', now).withTimestamps(),
+      opsRetainerWallet: new Table<RetainerWallet>('RetainerWallet', now).withTimestamps(),
+      opsLedgerEntry: new Table<LedgerEntry>('LedgerEntry', now).withCreatedAt(),
+      opsPayment: new Table<Payment>('Payment', now).withTimestamps(),
+      opsNteCap: new Table<NteCap>('NteCap', now).withTimestamps(),
       channels: new Table<EpisodeChannelRow>(
         'EpisodeChannel',
         now,
@@ -408,6 +457,19 @@ export class MemoryStore {
 
 function createMemoryRepositories(s: MemoryStore): Repositories {
   const t = s.t;
+  const operationsTable = <T extends Row>(table: Table<T>) => ({
+    find: async (where: Partial<T>) =>
+      table.where((row) =>
+        Object.entries(where).every(([key, value]) => {
+          const current = row[key as keyof T];
+          return current instanceof Date && value instanceof Date
+            ? +current === +value
+            : current === value;
+        }),
+      ),
+    insert: async (row: NewRow<T>) => table.insert(row),
+    update: async (id: string, patch: Patch<T>) => table.update(id, patch),
+  });
   const episodeView = (e: EpisodeRow) => {
     const household = t.households.get(e.householdId);
     const member = t.members.get(e.memberId);
@@ -467,6 +529,44 @@ function createMemoryRepositories(s: MemoryStore): Repositories {
       findByTokenHash: async (h) => t.emailVerifications.first((r) => r.tokenHash === h),
       listOpenForAccount: async (id) =>
         t.emailVerifications.where((r) => r.portalAccountId === id && r.usedAt === null),
+    },
+    operations: {
+      allocateCode: async (kind, timeZone, at) => {
+        const year = yearInTimeZone(at, timeZone);
+        const key = kind + '/' + year;
+        let next = t.operationsSequence.get(key) ?? 0;
+        let code: string;
+        do {
+          code = formatRecordId(kind, year, ++next);
+        } while (
+          kind === 'episode'
+            ? t.episodes.first((episode) => episode.episodeCode === code)
+            : t.opsReferral.first((referral) => referral.referralCode === code)
+        );
+        t.operationsSequence.set(key, next);
+        return code;
+      },
+      households: operationsTable(t.households),
+      members: operationsTable(t.members),
+      episodes: operationsTable(t.episodes),
+      leads: operationsTable(t.opsLead),
+      referrals: operationsTable(t.opsReferral),
+      contacts: operationsTable(t.opsFamilyPayerContact),
+      hours: operationsTable(t.opsBusinessHoursCalendar),
+      holidays: operationsTable(t.opsHolidayCalendar),
+      postalCodes: operationsTable(t.opsZipAllowlist),
+      bands: operationsTable(t.opsComplexityBandConfig),
+      rateTables: operationsTable(t.opsRateTable),
+      rateVersions: operationsTable(t.opsRateVersion),
+      quotes: operationsTable(t.opsQuote),
+      versions: operationsTable(t.opsQuoteVersion),
+      agreements: operationsTable(t.opsAgreement),
+      sheets: operationsTable(t.opsRateSheet),
+      changeOrders: operationsTable(t.opsChangeOrder),
+      wallets: operationsTable(t.opsRetainerWallet),
+      ledger: operationsTable(t.opsLedgerEntry),
+      payments: operationsTable(t.opsPayment),
+      caps: operationsTable(t.opsNteCap),
     },
     episodes: {
       get: async (id) => {

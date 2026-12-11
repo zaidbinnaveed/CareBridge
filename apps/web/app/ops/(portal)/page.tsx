@@ -1,4 +1,5 @@
 import { tasks } from '@carebridge/app';
+import Link from 'next/link';
 import { Badge, Card, EmptyState, PageHeader } from '@carebridge/ui';
 import { NoAccess, readOrForbidden, staffSettings } from '@/components/staff/access';
 import { TaskDoneButton } from '@/components/staff/task-done-button';
@@ -46,7 +47,13 @@ export default async function OpsTasksPage() {
                 </div>
                 {t.description ? <p className="text-sm">{t.description}</p> : null}
                 <p className="text-sm text-muted">Created {formatDateTime(t.createdAt, tz)}</p>
-                {canWork ? <TaskDoneButton taskId={t.id} /> : null}
+                {t.type === 'HANDOFF' && t.episodeId ? (
+                  <Link className="text-sm underline" href={'/ops/episodes/' + t.episodeId}>
+                    Open episode
+                  </Link>
+                ) : canWork ? (
+                  <TaskDoneButton taskId={t.id} />
+                ) : null}
               </Card>
             </li>
           ))}

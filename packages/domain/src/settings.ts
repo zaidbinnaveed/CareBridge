@@ -17,6 +17,7 @@ export interface SystemSettings {
   readonly timesheetVarianceToleranceMin: number;
   readonly fatigueConsecutiveLongDays: number;
   readonly fatigueSameNurseStreakDays: number;
+  readonly callbackBusinessMinutes: number;
   readonly nteNotifyThresholdPct: number;
   readonly credentialAlertThresholdsDays: readonly number[];
   readonly clinicalKeywords: readonly string[];
@@ -110,6 +111,12 @@ export const SYSTEM_SETTING_SPECS = {
       'Fatigue soft warning for a same-nurse, same-episode streak of this many days (BR-13)',
     defaultValue: 7,
     isValid: positiveInt,
+  },
+  'operations.callbackBusinessMinutes': {
+    field: 'callbackBusinessMinutes',
+    description: 'Business minutes allowed for the first callback',
+    defaultValue: 120,
+    isValid: (v: unknown) => positiveInt(v) && Number(v) <= 1440,
   },
   'nte.notifyThresholdPct': {
     field: 'nteNotifyThresholdPct',

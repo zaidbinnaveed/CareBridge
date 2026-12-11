@@ -4,9 +4,8 @@
  *   Intake -> Discovery -> Quoted -> Contracted -> Active <-> Paused -> Closed
  *
  * Each forward move is hard-blocked until its gate is met. The plan defines
- * one gate in detail: Contracted -> Active needs a signed agreement, a
- * verified payment method and a funded retainer. The other gates belong to
- * the Operations portal (Phase 2) and are listed as open questions.
+ * activation in detail: Contracted -> Active needs a signed agreement, a
+ * verified payment method and a funded retainer.
  */
 import { EPISODE_STAGES, type EpisodeStage } from '../enums.ts';
 import { defineStateMachine, type Transition, type TransitionResult } from './machine.ts';
@@ -41,6 +40,8 @@ export const episodeMachine = defineStateMachine(
 );
 
 export interface EpisodeGateFacts {
+  readonly intakeComplete?: boolean;
+  readonly quoteReady?: boolean;
   readonly agreementSigned: boolean;
   readonly paymentMethodVerified: boolean;
   readonly retainerBalanceCents: number;
@@ -60,6 +61,10 @@ export function retainerBalanceCents(entries: readonly { readonly amountCents: n
 /** Gate for an episode event; an empty list means the gate is met. */
 export function episodeEventGate(event: EpisodeEvent, facts: EpisodeGateFacts): string[] {
   switch (event) {
+    case 'START_DISCOVERY':
+      return facts.intakeComplete === true ? [] : ['intake and screening incomplete'];
+    case 'SEND_QUOTE':
+      return facts.quoteReady === true ? [] : ['completed assessment and a priced quote required'];
     case 'SIGN_AGREEMENT':
       return facts.agreementSigned ? [] : ['agreement not signed'];
     case 'ACTIVATE': {
@@ -72,7 +77,6 @@ export function episodeEventGate(event: EpisodeEvent, facts: EpisodeGateFacts): 
       return missing;
     }
     default:
-      // Gates for the other moves are defined with the Operations portal (Phase 2).
       return [];
   }
 }

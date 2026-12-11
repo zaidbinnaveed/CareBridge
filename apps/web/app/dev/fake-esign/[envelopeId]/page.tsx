@@ -1,27 +1,30 @@
 import { notFound } from 'next/navigation';
-import { getApp } from '@/server/runtime';
+import { fakeSigner } from '@/server/fake-signing';
 
-/** Phase 1 only: the FAKE e-signature vendor's signing screen. */
+/** The local fake e-signature vendor's signing screen. */
 export default async function FakeSigningPage({
   params,
 }: {
   params: Promise<{ envelopeId: string }>;
 }) {
-  const fakes = (await getApp()).deps.fakes;
-  if (!fakes) notFound();
   const { envelopeId } = await params;
-  let envelope: ReturnType<typeof fakes.eSignature.describe>;
+  let envelope: ReturnType<Awaited<ReturnType<typeof fakeSigner>>['describe']>;
   try {
-    envelope = fakes.eSignature.describe(envelopeId);
+    envelope = (await fakeSigner(envelopeId)).describe(envelopeId);
   } catch {
     notFound();
   }
-  const title =
-    envelope.kind === 'CONTRACTOR_AGREEMENT' ? 'Contractor agreement' : 'Privacy acknowledgement';
+  const titles = {
+    CONTRACTOR_AGREEMENT: 'Contractor agreement',
+    PRIVACY_ACKNOWLEDGEMENT: 'Privacy acknowledgement',
+    FAMILY_AGREEMENT: 'Family agreement',
+    CHANGE_ORDER: 'Change order',
+  };
+  const title = titles[envelope.kind];
   return (
     <main className="mx-auto max-w-lg p-4">
       <p className="text-sm font-medium uppercase tracking-wide text-muted">
-        Fake e-signature vendor (Phase 1)
+        Fake e-signature vendor
       </p>
       <h1 className="mt-2 text-2xl font-semibold">{title}</h1>
       <p className="mt-2">

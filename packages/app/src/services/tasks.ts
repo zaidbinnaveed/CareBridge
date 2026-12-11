@@ -1,8 +1,8 @@
 /** Ops Tasks (handoff, credential impact, geo exception, timesheet exception, re-staffing). */
-import type { TaskType } from '@carebridge/domain';
+import { can, type TaskType } from '@carebridge/domain';
 import { audit } from '../audit.ts';
 import type { ServiceContext } from '../context.ts';
-import { NotFoundError } from '../errors.ts';
+import { ForbiddenError, NotFoundError } from '../errors.ts';
 import type { TaskRow } from '../records.ts';
 import { requireCan } from './support.ts';
 
@@ -89,6 +89,21 @@ const toTaskDto = (t: TaskRow): StaffTaskDto => ({
   geoExceptionId: t.geoExceptionId,
 });
 
+async function canAccessHandoff(
+  ctx: ServiceContext,
+  task: TaskRow,
+  action: 'quote.view' | 'quote.manage',
+) {
+  if (!task.episodeId || task.type !== 'HANDOFF' || ctx.principal.kind === 'system') return true;
+  const episode = await ctx.repos.episodes.get(task.episodeId);
+  return Boolean(
+    ctx.principal.kind === 'staff' &&
+    episode &&
+    !episode.episode.deletedAt &&
+    can(ctx.principal.actor, action, { coordinatorId: episode.episode.coordinatorId }),
+  );
+}
+
 export async function listTasks(
   ctx: ServiceContext,
   filter: { readonly open?: boolean; readonly mine?: boolean } = {},
@@ -100,10 +115,20 @@ export async function listTasks(
       ? { ownerId: ctx.principal.staffUserId }
       : {}),
   });
-  return rows.map(toTaskDto).reverse();
+  const access = await Promise.all(rows.map((row) => canAccessHandoff(ctx, row, 'quote.view')));
+  return rows
+    .filter((_, index) => access[index])
+    .map(toTaskDto)
+    .reverse();
 }
 
 export async function completeTask(ctx: ServiceContext, taskId: string): Promise<StaffTaskDto> {
   requireCan(ctx, 'task.work', {});
-  return toTaskDto(await closeTask(ctx, taskId, 'DONE'));
+  return ctx.repos.transaction(async () => {
+    const task = await ctx.repos.tasks.get(taskId);
+    if (!task) throw new NotFoundError('task not found');
+    if (!(await canAccessHandoff(ctx, task, 'quote.manage')))
+      throw new ForbiddenError('Task belongs to another episode');
+    return toTaskDto(await closeTask(ctx, taskId, 'DONE'));
+  });
 }

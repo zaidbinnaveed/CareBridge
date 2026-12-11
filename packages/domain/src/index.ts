@@ -14,3 +14,9 @@ export * from './rules/index.ts';
 export * from './state-machines/index.ts';
 export * from './settings.ts';
 export * from './time.ts';
+export {
+  operationsCommand,
+  operationsFakeCommand,
+  type OperationsCommand,
+  type OperationsFakeCommand,
+} from './schemas/operations.ts';

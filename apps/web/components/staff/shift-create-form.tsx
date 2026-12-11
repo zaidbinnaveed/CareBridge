@@ -9,10 +9,12 @@ export function ShiftCreateForm({
   episodes,
   timeZone,
   defaultStart,
+  defaultEpisodeId,
 }: {
   episodes: { id: string; label: string }[];
   timeZone: string;
   defaultStart: string;
+  defaultEpisodeId?: string | undefined;
 }) {
   const { busy, error, run } = useAction();
   const [created, setCreated] = useState(false);
@@ -44,7 +46,7 @@ export function ShiftCreateForm({
       {created ? <Alert tone="success">Shift created. Assign a nurse below.</Alert> : null}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field id="shift-episode" label="Episode">
-          <Select id="shift-episode" name="episodeId" required>
+          <Select id="shift-episode" name="episodeId" defaultValue={defaultEpisodeId} required>
             {episodes.map((e) => (
               <option key={e.id} value={e.id}>
                 {e.label}

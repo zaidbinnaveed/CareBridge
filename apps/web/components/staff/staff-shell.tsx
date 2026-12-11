@@ -18,6 +18,8 @@ export const STAFF_NAV: Record<StaffPortal, { href: string; label: string }[]> =
   ],
   ops: [
     { href: '/ops', label: 'Tasks' },
+    { href: '/ops/leads', label: 'Leads' },
+    { href: '/ops/episodes', label: 'Episodes' },
     { href: '/ops/shifts', label: 'Shifts' },
     { href: '/ops/timesheets', label: 'Timesheets' },
     { href: '/ops/geo-exceptions', label: 'Geolocation exceptions' },
@@ -56,9 +58,13 @@ export function StaffShell({
           </div>
         </div>
         <StaffNav
-          links={STAFF_NAV[portal].filter(
-            ({ href }) => href !== '/admin/audit' || can(actor, 'auditLog.view', {}),
-          )}
+          links={STAFF_NAV[portal].filter(({ href }) => {
+            if (href === '/admin/audit') return can(actor, 'auditLog.view', {});
+            if (href === '/ops/leads') return can(actor, 'lead.view', {});
+            if (href === '/ops/episodes')
+              return can(actor, 'quote.view', { coordinatorId: actor.staffUserId });
+            return true;
+          })}
         />
       </header>
       <main id="main" className="mx-auto max-w-5xl px-4 py-6">

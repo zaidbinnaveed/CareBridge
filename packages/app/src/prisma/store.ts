@@ -19,6 +19,27 @@
  *   - The database itself enforces the integrity guards (append-only audit
  *     log, one current assignment per shift, 8-16 h shifts ...).
  */
+import {
+  allocateRecordId,
+  type Agreement,
+  type BusinessHoursCalendar,
+  type ChangeOrder,
+  type ComplexityBandConfig,
+  type FamilyPayerContact,
+  type HolidayCalendar,
+  type Lead,
+  type LedgerEntry,
+  type NteCap,
+  type Payment,
+  type Quote,
+  type QuoteVersion,
+  type RateSheet,
+  type RateTable,
+  type RateVersion,
+  type Referral,
+  type RetainerWallet,
+  type ZipAllowlist,
+} from '@carebridge/db';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Prisma, createPrismaClient, type Db } from '@carebridge/db';
 import { ConflictError, NotFoundError } from '../errors.ts';
@@ -163,6 +184,7 @@ const K = {
     'createdAt',
   ],
   household: [
+    'deletedAt',
     'id',
     'name',
     'addressLine1',
@@ -176,6 +198,7 @@ const K = {
     ...TIMESTAMPS,
   ],
   member: [
+    'deletedAt',
     'id',
     'householdId',
     'firstName',
@@ -186,6 +209,7 @@ const K = {
     ...TIMESTAMPS,
   ],
   episode: [
+    'deletedAt',
     'id',
     'episodeCode',
     'householdId',
@@ -194,7 +218,12 @@ const K = {
     'coordinatorId',
     'timeZone',
     'operationalInstructions',
+    'stageChangedAt',
+    'complexityBand',
+    'questionnaireCompleted',
+    'questionnaireCompletedAt',
     'carePlanCreated',
+    'carePlanCreatedAt',
     'legalHold',
     ...TIMESTAMPS,
   ],
@@ -636,6 +665,60 @@ function createTables(s: PrismaStore) {
       { stamps: 'created' },
     ),
     zones: s.table<ZoneRow>('zone', (r) => pick(r, K.zone), { stamps: 'both' }),
+    opsLead: s.table<Lead>('lead', (r) => r as unknown as Lead, { stamps: 'both' }),
+    opsReferral: s.table<Referral>('referral', (r) => r as unknown as Referral, { stamps: 'both' }),
+    opsFamilyPayerContact: s.table<FamilyPayerContact>(
+      'familyPayerContact',
+      (r) => r as unknown as FamilyPayerContact,
+      { stamps: 'both' },
+    ),
+    opsBusinessHoursCalendar: s.table<BusinessHoursCalendar>(
+      'businessHoursCalendar',
+      (r) => r as unknown as BusinessHoursCalendar,
+      { stamps: 'both' },
+    ),
+    opsHolidayCalendar: s.table<HolidayCalendar>(
+      'holidayCalendar',
+      (r) => r as unknown as HolidayCalendar,
+      { stamps: 'both' },
+    ),
+    opsZipAllowlist: s.table<ZipAllowlist>('zipAllowlist', (r) => r as unknown as ZipAllowlist, {
+      stamps: 'both',
+    }),
+    opsComplexityBandConfig: s.table<ComplexityBandConfig>(
+      'complexityBandConfig',
+      (r) => r as unknown as ComplexityBandConfig,
+      { stamps: 'both' },
+    ),
+    opsRateTable: s.table<RateTable>('rateTable', (r) => r as unknown as RateTable, {
+      stamps: 'both',
+    }),
+    opsRateVersion: s.table<RateVersion>('rateVersion', (r) => r as unknown as RateVersion, {
+      stamps: 'created',
+    }),
+    opsQuote: s.table<Quote>('quote', (r) => r as unknown as Quote, { stamps: 'both' }),
+    opsQuoteVersion: s.table<QuoteVersion>('quoteVersion', (r) => r as unknown as QuoteVersion, {
+      stamps: 'created',
+    }),
+    opsAgreement: s.table<Agreement>('agreement', (r) => r as unknown as Agreement, {
+      stamps: 'both',
+    }),
+    opsRateSheet: s.table<RateSheet>('rateSheet', (r) => r as unknown as RateSheet, {
+      stamps: 'created',
+    }),
+    opsChangeOrder: s.table<ChangeOrder>('changeOrder', (r) => r as unknown as ChangeOrder, {
+      stamps: 'both',
+    }),
+    opsRetainerWallet: s.table<RetainerWallet>(
+      'retainerWallet',
+      (r) => r as unknown as RetainerWallet,
+      { stamps: 'both' },
+    ),
+    opsLedgerEntry: s.table<LedgerEntry>('ledgerEntry', (r) => r as unknown as LedgerEntry, {
+      stamps: 'created',
+    }),
+    opsPayment: s.table<Payment>('payment', (r) => r as unknown as Payment, { stamps: 'both' }),
+    opsNteCap: s.table<NteCap>('nteCap', (r) => r as unknown as NteCap, { stamps: 'both' }),
     households: s.table<HouseholdRow>('household', toHousehold, { stamps: 'both' }),
     members: s.table<MemberRow>('member', (r) => pick(r, K.member), { stamps: 'both' }),
     episodes: s.table<EpisodeRow>('episode', (r) => pick(r, K.episode), { stamps: 'both' }),
@@ -769,6 +852,39 @@ function createPrismaRepositories(s: PrismaStore): Repositories {
       findByTokenHash: (tokenHash) => t.emailVerifications.first({ tokenHash }),
       listOpenForAccount: (portalAccountId) =>
         t.emailVerifications.find({ portalAccountId, usedAt: null }),
+    },
+    operations: {
+      allocateCode: async (kind, timeZone, at) => {
+        for (;;) {
+          const code = await allocateRecordId(s.db(), kind, timeZone, at);
+          const existing =
+            kind === 'episode'
+              ? await t.episodes.first({ episodeCode: code })
+              : await t.opsReferral.first({ referralCode: code });
+          if (!existing) return code;
+        }
+      },
+      households: t.households,
+      members: t.members,
+      episodes: t.episodes,
+      leads: t.opsLead,
+      referrals: t.opsReferral,
+      contacts: t.opsFamilyPayerContact,
+      hours: t.opsBusinessHoursCalendar,
+      holidays: t.opsHolidayCalendar,
+      postalCodes: t.opsZipAllowlist,
+      bands: t.opsComplexityBandConfig,
+      rateTables: t.opsRateTable,
+      rateVersions: t.opsRateVersion,
+      quotes: t.opsQuote,
+      versions: t.opsQuoteVersion,
+      agreements: t.opsAgreement,
+      sheets: t.opsRateSheet,
+      changeOrders: t.opsChangeOrder,
+      wallets: t.opsRetainerWallet,
+      ledger: t.opsLedgerEntry,
+      payments: t.opsPayment,
+      caps: t.opsNteCap,
     },
     episodes: {
       get: async (id) => {

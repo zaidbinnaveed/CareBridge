@@ -4,9 +4,11 @@
  * repository interfaces: in-memory (unit tests, no database) and Postgres
  * (Stage 6: local development, the e2e suite, later production).
  */
+import { randomUUID } from 'node:crypto';
 import { createFakeIntegrations, type EmailSender } from '@carebridge/integrations';
 import type { AppDeps, Principal, RequestMeta, ServiceContext } from './context.ts';
 import { NO_REQUEST } from './context.ts';
+import { seedOperations } from './operations-seed.ts';
 import { MemoryStore } from './memory/store.ts';
 import { PrismaStore } from './prisma/store.ts';
 import { applyDevelopmentSignIn, seedDevelopmentData, type SeedAuth } from './seed.ts';
@@ -53,6 +55,7 @@ function depsFor(
   const appBaseUrl = options.appBaseUrl ?? 'http://localhost:3000';
   const { integrations, fakes } = createFakeIntegrations(now, {
     ...(options.emailSender ? { emailSender: options.emailSender } : {}),
+    commercialEnvelopeId: () => 'fake-commercial-' + randomUUID(),
     signingBaseUrl: `${appBaseUrl}/dev/fake-esign`,
   });
   return { repos, integrations, fakes, now, appBaseUrl, secretKey: options.secretKey };
@@ -61,12 +64,16 @@ function depsFor(
 export async function createInMemoryApp(options: AppOptions): Promise<InMemoryApp> {
   const now = options.now ?? (() => new Date());
   const store = new MemoryStore({ now });
-  if (options.seed) await seedDevelopmentData(store.tables, now(), options.seed.auth);
+  const deps = depsFor(store.repositories, { ...options, now });
+  if (options.seed) {
+    await seedDevelopmentData(store.tables, now(), options.seed.auth);
+    await seedOperations(deps);
+  }
   return {
     storage: 'memory',
     store,
     tables: store.tables,
-    deps: depsFor(store.repositories, { ...options, now }),
+    deps,
     close: async () => undefined,
   };
 }
@@ -86,6 +93,7 @@ export async function createPostgresApp(
     now,
     ...(options.databaseUrl !== undefined ? { databaseUrl: options.databaseUrl } : {}),
   });
+  const deps = depsFor(store.repositories, { ...options, now });
   try {
     await store.client.$connect();
     const seed = options.seed;
@@ -94,6 +102,7 @@ export async function createPostgresApp(
         const empty = (await store.tables.staffUsers.all()).length === 0;
         if (empty) await seedDevelopmentData(store.tables, now(), seed.auth);
         else if (seed.auth) await applyDevelopmentSignIn(store.tables, seed.auth);
+        await seedOperations(deps);
       });
     }
   } catch (error) {
@@ -104,7 +113,7 @@ export async function createPostgresApp(
     storage: 'postgres',
     store,
     tables: store.tables,
-    deps: depsFor(store.repositories, { ...options, now }),
+    deps,
     close: () => store.disconnect(),
   };
 }

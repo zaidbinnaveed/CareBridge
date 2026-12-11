@@ -44,3 +44,4 @@ export * from './jobs/schedule.ts';
 export * from './jobs/scheduler.ts';
 export * from './jobs/definitions.ts';
 export { PgBossJobScheduler } from './jobs/pg-boss.ts';
+export * as operations from './services/operations.ts';

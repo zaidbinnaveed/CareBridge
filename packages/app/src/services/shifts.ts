@@ -159,6 +159,9 @@ export async function assignShift(
     if (!shift) throw new NotFoundError('shift not found');
     const view = await episodeOrThrow(ctx, shift.episodeId);
     requireCan(ctx, 'shift.assign', { coordinatorId: view.episode.coordinatorId });
+    if (view.episode.stage !== 'ACTIVE') {
+      throw new BlockedError('shifts can only be assigned on an Active episode');
+    }
     const nurse = await getNurseOrThrow(ctx, input.nurseId);
 
     // BR-1: only Bench Approved nurses; Bench Hold and Inactive never.

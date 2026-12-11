@@ -7,6 +7,7 @@
  * PRIVACY: there is no clinical field anywhere in this file; the schema
  * privacy test in packages/db and records.test.ts enforce it.
  */
+import type { COMPLEXITY_BANDS } from '@carebridge/domain';
 import type {
   ApprovalDecision,
   ApprovalStep,
@@ -131,6 +132,7 @@ export interface EmailVerificationRow {
 // --- Households and episodes (read only in Phase 1) --------------------------
 
 export interface HouseholdRow extends Timestamps {
+  readonly deletedAt?: Date | null;
   readonly id: string;
   readonly name: string;
   readonly addressLine1: string;
@@ -144,6 +146,7 @@ export interface HouseholdRow extends Timestamps {
 }
 
 export interface MemberRow extends Timestamps {
+  readonly deletedAt?: Date | null;
   readonly id: string;
   readonly householdId: string;
   readonly firstName: string;
@@ -154,15 +157,21 @@ export interface MemberRow extends Timestamps {
 }
 
 export interface EpisodeRow extends Timestamps {
+  readonly deletedAt?: Date | null;
   readonly id: string;
   readonly episodeCode: string;
   readonly householdId: string;
   readonly memberId: string;
   readonly stage: EpisodeStage;
   readonly coordinatorId: string | null;
+  readonly stageChangedAt?: Date;
+  readonly complexityBand?: (typeof COMPLEXITY_BANDS)[number] | null;
+  readonly questionnaireCompleted?: boolean;
+  readonly questionnaireCompletedAt?: Date | null;
   readonly timeZone: string;
   readonly operationalInstructions: string | null;
   readonly carePlanCreated: boolean;
+  readonly carePlanCreatedAt?: Date | null;
   readonly legalHold: boolean;
 }
 

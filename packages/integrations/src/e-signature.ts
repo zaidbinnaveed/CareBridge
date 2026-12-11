@@ -34,9 +34,15 @@ export class FakeESignature implements ESignatureProvider {
   readonly #envelopes = new Map<string, EnvelopeInfo & { input: CreateEnvelopeInput }>();
   readonly #nextId = idSequence('fake-env');
   readonly #clock: Clock;
+  readonly #commercialId: () => string;
   readonly #signingBaseUrl: string;
 
-  constructor(clock: Clock = systemClock, signingBaseUrl = 'https://esign.fake.test/sign') {
+  constructor(
+    clock: Clock = systemClock,
+    signingBaseUrl = 'https://esign.fake.test/sign',
+    commercialId = idSequence('fake-commercial'),
+  ) {
+    this.#commercialId = commercialId;
     this.#clock = clock;
     this.#signingBaseUrl = signingBaseUrl.endsWith('/')
       ? signingBaseUrl.slice(0, -1)
@@ -44,7 +50,8 @@ export class FakeESignature implements ESignatureProvider {
   }
 
   async createEnvelope(input: CreateEnvelopeInput) {
-    const envelopeId = this.#nextId();
+    const commercial = input.kind === 'FAMILY_AGREEMENT' || input.kind === 'CHANGE_ORDER';
+    const envelopeId = commercial ? this.#commercialId() : this.#nextId();
     this.#envelopes.set(envelopeId, {
       envelopeId,
       status: 'SENT',
@@ -68,6 +75,22 @@ export class FakeESignature implements ESignatureProvider {
   }
 
   // --- fake controls (tests and the dev-only page) -------------------------
+
+  restoreCommercialEnvelope(
+    envelope: EnvelopeInfo & { kind: 'FAMILY_AGREEMENT' | 'CHANGE_ORDER'; documentVersion: string },
+  ): void {
+    if (this.#envelopes.has(envelope.envelopeId)) return;
+    const { kind, documentVersion, ...info } = envelope;
+    this.#envelopes.set(info.envelopeId, {
+      ...info,
+      input: {
+        kind,
+        documentVersion,
+        signer: { name: 'Fictional family payer', email: 'payer@example.test' },
+        returnUrl: 'https://esign.fake.test',
+      },
+    });
+  }
 
   /** What the fake signing page shows (never the document body: fakes hold none). */
   describe(envelopeId: string): {
