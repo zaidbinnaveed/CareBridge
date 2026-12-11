@@ -11,6 +11,7 @@ import { addDays, localDateInZone } from '@carebridge/domain';
 import { loadSettings } from '../context.ts';
 import { runCredentialExpiryReview } from '../services/credential-expiry.ts';
 import { preparePayoutRun, syncPayoutRail } from '../services/payouts.ts';
+import { checkCurrentNte, prepareWeek, previousPeriod } from '../services/reconciliation.ts';
 import { syncPendingDocumentation } from '../services/timesheets.ts';
 import type { JobDefinition, JobScheduler } from './scheduler.ts';
 
@@ -52,4 +53,22 @@ export function registerPhase1Jobs(scheduler: JobScheduler): void {
   for (const job of [credentialExpiryJob, payoutRunJob, payoutRailSyncJob, documentationSyncJob]) {
     scheduler.register(job as JobDefinition<never>);
   }
+}
+
+export function registerPhase3Jobs(scheduler: JobScheduler): void {
+  scheduler.register({
+    name: 'monday-reconciliation',
+    description: 'Prepare the preceding Monday-Sunday reconciliation for executive review',
+    schedule: { kind: 'weekly', weekday: 1, at: '06:15' },
+    run: async (ctx) => {
+      const draft = await prepareWeek(ctx, await previousPeriod(ctx));
+      return { id: draft.id, start: draft.start, end: draft.end, status: draft.status };
+    },
+  });
+  scheduler.register({
+    name: 'weekly-nte-monitor',
+    description: 'Create an Operations task when approved hours reach a weekly NTE threshold',
+    schedule: { kind: 'every', minutes: 15 },
+    run: (ctx) => checkCurrentNte(ctx),
+  });
 }

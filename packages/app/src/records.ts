@@ -49,6 +49,7 @@ export interface StaffUserRow extends Timestamps {
   readonly lastName: string;
   readonly status: AccountStatus;
   readonly roles: readonly RoleKey[];
+  readonly reconciliationDelegatedUntil?: Date | null;
   readonly passwordHash: string | null;
   /** AES-256-GCM encrypted TOTP secret (never stored in clear). */
   readonly mfaSecretEnc: string | null;

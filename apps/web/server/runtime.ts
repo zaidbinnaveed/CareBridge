@@ -16,6 +16,7 @@ import {
   PgBossJobScheduler,
   createInMemoryApp,
   registerPhase1Jobs,
+  registerPhase3Jobs,
   createPostgresApp,
   type App,
   type JobScheduler,
@@ -109,6 +110,7 @@ export function getScheduler(): Promise<JobScheduler> {
           ? new PgBossJobScheduler(app.deps, databaseUrl)
           : new InMemoryJobScheduler(app.deps);
       registerPhase1Jobs(scheduler);
+      registerPhase3Jobs(scheduler);
       return scheduler;
     })
     .catch((error: unknown) => {

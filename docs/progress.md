@@ -1,5 +1,11 @@
 # Progress
 
+## Phase 3 - Admin and Management
+
+The [Phase 3 plan](phase-3-plan.md) and [implementation report](phase-3-report.md) cover the shared Admin dashboard, Monday reconciliation, NTE monitoring, config approvals, reports and staff administration. The [combined Phase 1 and 2 report](implementation-report.md) records the foundation and Operations release.
+
+The [Phases 1–3 release checklist](phases-1-3-checklist.md) maps the combined acceptance gates and the cross-phase regression cases to their tests.
+
 ## M0 – Repo foundation (done, 2026-11-27)
 
 ### What was built

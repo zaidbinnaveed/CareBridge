@@ -25,7 +25,15 @@ test('AC-1 applicant signs up, uploads four credentials, signs both agreements, 
   await page.getByLabel('Role', { exact: true }).selectOption('RN');
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByLabel(/Email me/).check();
-  await page.getByRole('button', { name: 'Create account' }).click();
+  const [signup] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/api/auth/sign-up' &&
+        response.request().method() === 'POST',
+    ),
+    page.getByRole('button', { name: 'Create account' }).click(),
+  ]);
+  expect(signup.status(), await signup.text()).toBe(202);
   await expect(page.getByText('Check your email')).toBeVisible();
 
   // Confirm the email from the link.

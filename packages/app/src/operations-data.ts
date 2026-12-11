@@ -29,7 +29,6 @@ export interface OperationsTable<T> {
 }
 
 type AppendOnly<T> = Pick<OperationsTable<T>, 'find' | 'insert'>;
-type Lookup<T> = Pick<OperationsTable<T>, 'find'>;
 
 export interface OperationsRepository {
   allocateCode(kind: IdKind, timeZone: string, at: Date): Promise<string>;
@@ -39,10 +38,10 @@ export interface OperationsRepository {
   members: AppendOnly<MemberRow>;
   episodes: OperationsTable<EpisodeRow>;
   contacts: OperationsTable<FamilyPayerContact>;
-  hours: AppendOnly<BusinessHoursCalendar>;
-  holidays: Lookup<HolidayCalendar>;
-  postalCodes: AppendOnly<ZipAllowlist>;
-  bands: AppendOnly<ComplexityBandConfig>;
+  hours: OperationsTable<BusinessHoursCalendar>;
+  holidays: OperationsTable<HolidayCalendar> & { remove(id: string): Promise<void> };
+  postalCodes: OperationsTable<ZipAllowlist>;
+  bands: OperationsTable<ComplexityBandConfig>;
   rateTables: AppendOnly<RateTable>;
   rateVersions: AppendOnly<RateVersion>;
   quotes: OperationsTable<Quote>;

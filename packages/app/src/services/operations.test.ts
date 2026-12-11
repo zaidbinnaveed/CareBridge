@@ -98,3 +98,31 @@ it('runs Lead to Active through authentic role scopes, fake vendors and signed c
     { milestone: 'CARE_STARTED' },
   ]);
 }, 60_000);
+
+it('requires a new quote after a declined agreement and rejects a mismatched deposit retry', async () => {
+  const { h, cc, id } = await discover();
+  const apply = (input: Parameters<typeof operations.execute>[1]) => operations.execute(cc, input);
+  await operations.simulateVendor(cc, { action: 'assessment', id });
+  await apply({ action: 'assessment', id, complexity: 'GREEN' });
+  const quote = { action: 'quote', id, tier: 'RN', weeklyHours: 8, capCents: 2_000_000 } as const;
+  await apply(quote);
+  await apply({ action: 'send', id });
+  const declined = (await operations.getEpisode(cc, id)).agreements[0]!.envelopeId!;
+  h.fakes.eSignature.simulateDeclined(declined);
+  await operations.syncCommercialEnvelope(h.system(), declined);
+  expect((await operations.getEpisode(cc, id)).stage).toBe('QUOTED');
+  await expect(apply({ action: 'send', id })).rejects.toThrow(/draft quotation/);
+  await apply(quote);
+  await apply({ action: 'send', id });
+  const next = (await operations.getEpisode(cc, id)).agreements.find(
+    (agreement) => agreement.status === 'SENT',
+  )!.envelopeId!;
+  h.fakes.eSignature.simulateSigned(next);
+  await operations.syncCommercialEnvelope(h.system(), next);
+  const payment = { action: 'fund', id, reference: randomUUID(), amountCents: 1_440_000 } as const;
+  await operations.simulateVendor(cc, payment);
+  await expect(
+    operations.simulateVendor(cc, { ...payment, amountCents: 1_500_000 }),
+  ).rejects.toThrow(/different deposit/);
+  expect((await operations.getEpisode(cc, id)).funding.retainerBalanceCents).toBe(1_440_000);
+}, 60_000);

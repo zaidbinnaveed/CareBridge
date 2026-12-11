@@ -175,7 +175,7 @@ export default async function EpisodeDetails({ params }: { params: Promise<{ id:
               Weekly spend {money(data.nte.spentCents)} of{' '}
               {data.nte.capCents === null ? 'pending' : money(data.nte.capCents)}
             </p>
-            {data.nte.thresholdReached && (
+            {(data.nte.thresholdReached || data.nte.thresholdAlerted) && (
               <Badge tone="warning">Weekly NTE alert threshold reached</Badge>
             )}
             {data.changeOrders.map((order) => (

@@ -349,6 +349,7 @@ function staffEndpoints(): Endpoint[] {
     },
     { route: 'staff/episodes', method: 'GET' },
     { route: 'staff/operations', method: 'POST', body: { action: 'contact', id: ID } },
+    { route: 'staff/management', method: 'POST', body: { action: 'approveWeek', id: ID } },
     { route: 'staff/operations/leads', method: 'GET' },
     { route: 'staff/operations/episodes/[id]', method: 'GET', params: { id: ID } },
     { route: 'staff/assignable-nurses', method: 'GET' },

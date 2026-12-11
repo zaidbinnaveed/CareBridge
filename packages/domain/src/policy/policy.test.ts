@@ -44,6 +44,11 @@ const IN_SCOPE: { [A in Action]: ActionResources[A] } = {
   // Proposed by somebody else, so any executive may approve.
   'config.approve': { proposedByStaffUserId: 'someone-else' },
   'reconciliation.approve': {},
+  'management.view': {},
+  'config.view': {},
+  'reconciliation.prepare': {},
+  'reconciliation.delegate': {},
+  'staff.manage': {},
   'timesheet.submit': { nurseId: 'n-1' },
   'timesheet.approve.clinical': {},
   'timesheet.approve.nonClinical': {},
@@ -138,6 +143,31 @@ const TABLE: { row: string; action: Action; expect: Record<ActorName, Expect> }[
   {
     row: 'Edit rate table, bands, calendars (approve another executive’s change)',
     action: 'config.approve',
+    expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES }),
+  },
+  {
+    row: 'Management summary',
+    action: 'management.view',
+    expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES, Billing: RO, Auditor: RO }),
+  },
+  {
+    row: 'View administrative configuration',
+    action: 'config.view',
+    expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES, Auditor: RO }),
+  },
+  {
+    row: 'Prepare weekly reconciliation',
+    action: 'reconciliation.prepare',
+    expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES, Billing: YES }),
+  },
+  {
+    row: 'Grant backup reconciliation approval',
+    action: 'reconciliation.delegate',
+    expect: none({ 'Clinical Exec': YES }),
+  },
+  {
+    row: 'Provision and manage staff',
+    action: 'staff.manage',
     expect: none({ 'Clinical Exec': YES, 'Ops Exec': YES }),
   },
   {

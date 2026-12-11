@@ -355,6 +355,8 @@ model StaffUser {
   updatedAt        DateTime      @updatedAt @db.Timestamptz(3)
   deletedAt        DateTime?     @db.Timestamptz(3)
 
+  reconciliationDelegatedUntil DateTime? @db.Timestamptz(3)
+
   roles                  StaffUserRole[]
   sessions               StaffSession[]
   coordinatedEpisodes    Episode[]             @relation("EpisodeCoordinator")

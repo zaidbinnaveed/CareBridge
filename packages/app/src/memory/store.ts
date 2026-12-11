@@ -10,6 +10,7 @@
  *     every request in the process); nested calls join the outer one.
  */
 import { formatRecordId, yearInTimeZone } from '@carebridge/domain';
+import type { ConfigChangeRequest, Invoice, ReconciliationDraft } from '@carebridge/db';
 import type {
   Agreement,
   BusinessHoursCalendar,
@@ -272,6 +273,17 @@ export class MemoryStore {
       opsRetainerWallet: new Table<RetainerWallet>('RetainerWallet', now).withTimestamps(),
       opsLedgerEntry: new Table<LedgerEntry>('LedgerEntry', now).withCreatedAt(),
       opsPayment: new Table<Payment>('Payment', now).withTimestamps(),
+      configChanges: new Table<ConfigChangeRequest>('ConfigChangeRequest', now).withTimestamps(),
+      reconciliations: new Table<ReconciliationDraft>(
+        'ReconciliationDraft',
+        now,
+        uniqueBy('periodStart', (r) => r.periodStart.toISOString()),
+      ).withTimestamps(),
+      invoices: new Table<Invoice>(
+        'Invoice',
+        now,
+        uniqueBy('invoiceNumber', (r) => r.invoiceNumber),
+      ).withTimestamps(),
       opsNteCap: new Table<NteCap>('NteCap', now).withTimestamps(),
       channels: new Table<EpisodeChannelRow>(
         'EpisodeChannel',
@@ -530,6 +542,11 @@ function createMemoryRepositories(s: MemoryStore): Repositories {
       listOpenForAccount: async (id) =>
         t.emailVerifications.where((r) => r.portalAccountId === id && r.usedAt === null),
     },
+    management: {
+      configChanges: operationsTable(t.configChanges),
+      reconciliations: operationsTable(t.reconciliations),
+      invoices: operationsTable(t.invoices),
+    },
     operations: {
       allocateCode: async (kind, timeZone, at) => {
         const year = yearInTimeZone(at, timeZone);
@@ -553,7 +570,10 @@ function createMemoryRepositories(s: MemoryStore): Repositories {
       referrals: operationsTable(t.opsReferral),
       contacts: operationsTable(t.opsFamilyPayerContact),
       hours: operationsTable(t.opsBusinessHoursCalendar),
-      holidays: operationsTable(t.opsHolidayCalendar),
+      holidays: {
+        ...operationsTable(t.opsHolidayCalendar),
+        remove: async (id) => t.opsHolidayCalendar.delete(id),
+      },
       postalCodes: operationsTable(t.opsZipAllowlist),
       bands: operationsTable(t.opsComplexityBandConfig),
       rateTables: operationsTable(t.opsRateTable),

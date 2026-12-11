@@ -54,6 +54,11 @@ export interface ActionResources {
   'config.approve': { readonly proposedByStaffUserId: string };
   /** Row "Approve Monday reconciliation". */
   'reconciliation.approve': Record<string, never>;
+  'management.view': Record<string, never>;
+  'config.view': Record<string, never>;
+  'reconciliation.prepare': Record<string, never>;
+  'reconciliation.delegate': Record<string, never>;
+  'staff.manage': Record<string, never>;
   /** Rows "Approve clinical / non-clinical timesheet hours". */
   'timesheet.submit': { readonly nurseId: string };
   'timesheet.approve.clinical': Record<string, never>;
@@ -126,6 +131,11 @@ export const ACTIONS = [
   'config.edit',
   'config.approve',
   'reconciliation.approve',
+  'management.view',
+  'config.view',
+  'reconciliation.prepare',
+  'reconciliation.delegate',
+  'staff.manage',
   'timesheet.submit',
   'timesheet.approve.clinical',
   'timesheet.approve.nonClinical',
@@ -273,6 +283,20 @@ const RULES: Rules = {
   'config.edit': (a, r) => staff(a, r, { CLINICAL_EXEC: proposeConfig, OPS_EXEC: proposeConfig }),
   'config.approve': (a, r) =>
     staff(a, r, { CLINICAL_EXEC: approveConfig, OPS_EXEC: approveConfig }),
+
+  'management.view': (a, r) =>
+    staff(a, r, {
+      CLINICAL_EXEC: always(),
+      OPS_EXEC: always(),
+      BILLING: always('READ_ONLY'),
+      AUDITOR: always('READ_ONLY'),
+    }),
+  'config.view': (a, r) =>
+    staff(a, r, { CLINICAL_EXEC: always(), OPS_EXEC: always(), AUDITOR: always('READ_ONLY') }),
+  'reconciliation.prepare': (a, r) =>
+    staff(a, r, { CLINICAL_EXEC: always(), OPS_EXEC: always(), BILLING: always() }),
+  'reconciliation.delegate': (a, r) => staff(a, r, { CLINICAL_EXEC: always() }),
+  'staff.manage': (a, r) => staff(a, r, { CLINICAL_EXEC: always(), OPS_EXEC: always() }),
 
   // Approve Monday reconciliation: CE Yes | OE backup only when delegated
   'reconciliation.approve': (a, r) =>

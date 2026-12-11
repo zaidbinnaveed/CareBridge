@@ -1,5 +1,7 @@
 import {
   addDays,
+  atNteThreshold,
+  weeklyRetainerSpend,
   estimateQuote,
   estimateSchema,
   localDateInZone,
@@ -16,7 +18,7 @@ import { loadSettings, type ServiceContext } from '../context.ts';
 import { BlockedError, ConflictError, ForbiddenError, NotFoundError } from '../errors.ts';
 import type { EpisodeRow } from '../records.ts';
 import { referralMilestone } from './operations-intake.ts';
-import { dateOnly, requireCan, requireStaff } from './support.ts';
+import { dateOnly, localOf, requireCan, requireStaff } from './support.ts';
 
 const NO_FUNDING: EpisodeGateFacts = {
   agreementSigned: false,
@@ -64,6 +66,27 @@ async function linkedReferral(
   if (lead) await referralMilestone(ctx, lead.id, milestone);
 }
 
+export function signedCommercialSheets(
+  sheets: readonly RateSheet[],
+  versions: readonly QuoteVersion[],
+  agreements: readonly Agreement[],
+  orders: readonly ChangeOrder[],
+) {
+  const signedIds = new Set([
+    ...agreements.filter((row) => row.status === 'SIGNED').map((row) => row.rateSheetId),
+    ...orders.filter((row) => row.status === 'SIGNED').map((row) => row.rateSheetId),
+  ]);
+  const byId = new Map(versions.map((version) => [version.id, version]));
+  return sheets
+    .flatMap((sheet) => {
+      const version = sheet.quoteVersionId ? byId.get(sheet.quoteVersionId) : undefined;
+      return sheet.lockedAt && signedIds.has(sheet.id) && version
+        ? [{ sheet, version, signedAt: sheet.lockedAt }]
+        : [];
+    })
+    .sort((a, b) => +b.signedAt - +a.signedAt || b.version.version - a.version.version);
+}
+
 export async function commercialRecords(ctx: ServiceContext, episodeId: string) {
   const data = ctx.repos.operations;
   const [[quote], agreements, sheets, changeOrders, [wallet]] = await Promise.all([
@@ -77,14 +100,16 @@ export async function commercialRecords(ctx: ServiceContext, episodeId: string) 
     quote ? data.versions.find({ quoteId: quote.id }) : [],
     wallet ? data.ledger.find({ walletId: wallet.id }) : [],
   ]);
+  const signedSheets = signedCommercialSheets(sheets, versions, agreements, changeOrders);
   return {
+    signedSheets,
     quote,
     agreements,
     changeOrders,
     wallet,
     ledger,
     versions: versions.sort((a, b) => b.version - a.version),
-    sheet: sheets.filter((sheet) => sheet.lockedAt).at(-1),
+    sheet: signedSheets.find((row) => row.signedAt <= ctx.now())?.sheet,
     balance: retainerBalanceCents(ledger),
   };
 }
@@ -111,29 +136,33 @@ export async function currentCommercialStatus(
   records: Awaited<ReturnType<typeof commercialRecords>>,
 ) {
   const start = weekStart(ctx.now(), episode.timeZone);
-  const end = +start + 7 * 86_400_000;
   const [cap] = await ctx.repos.operations.caps.find({ episodeId: episode.id, weekStart: start });
-  const [signedVersion] = records.versions.filter(
-    (version) => version.id === records.sheet?.quoteVersionId,
-  );
+  const signedVersion = records.signedSheets.find((row) => row.signedAt <= ctx.now())?.version;
   const capCents = cap?.capCents ?? signedVersion?.weeklyNteCents ?? null;
-  const spentCents = records.ledger
-    .filter((entry) => {
-      const day = dateOnly(localDateInZone(entry.occurredAt, episode.timeZone));
-      return entry.kind === 'DRAWDOWN' && day >= start && +day < end;
-    })
-    .reduce((total, entry) => total - entry.amountCents, 0);
+  const invoices = await ctx.repos.management.invoices.find({ episodeId: episode.id });
+  const spentCents = weeklyRetainerSpend(
+    records.ledger,
+    invoices,
+    { start: localOf(start), end: addDays(localOf(start), 6) },
+    episode.timeZone,
+  );
   const threshold =
     cap?.notifyThresholdPct ?? (await loadSettings(ctx.repos)).nteNotifyThresholdPct;
   return {
     capCents,
     spentCents,
     threshold,
-    thresholdReached: capCents !== null && spentCents * 100 >= capCents * threshold,
+    thresholdAlerted: Boolean(cap?.notifiedAt),
+    thresholdReached: capCents !== null && atNteThreshold(spentCents, capCents, threshold),
   };
 }
 
-async function setCommercialTerms(ctx: ServiceContext, episode: EpisodeRow, version: QuoteVersion) {
+async function setCommercialTerms(
+  ctx: ServiceContext,
+  episode: EpisodeRow,
+  version: QuoteVersion,
+  signedAt: Date,
+) {
   const data = ctx.repos.operations;
   const { weeklyCents } = estimateSchema.parse(version.lines);
   const [wallet] = await data.wallets.find({ episodeId: episode.id });
@@ -149,24 +178,38 @@ async function setCommercialTerms(ctx: ServiceContext, episode: EpisodeRow, vers
     after: { targetBalanceCents: weeklyCents },
   });
 
-  const start = weekStart(ctx.now(), episode.timeZone);
-  const [cap] = await data.caps.find({ episodeId: episode.id, weekStart: start });
-  const row = cap
-    ? await data.caps.update(cap.id, { capCents: version.weeklyNteCents })
-    : await data.caps.insert({
-        episodeId: episode.id,
-        weekStart: start,
-        capCents: version.weeklyNteCents,
-        notifyThresholdPct: (await loadSettings(ctx.repos)).nteNotifyThresholdPct,
-        notifiedAt: null,
-      });
-  await audit(ctx, {
-    action: 'nte.cap_set',
-    entityType: 'NteCap',
-    entityId: row.id,
-    before: { capCents: cap?.capCents ?? null },
-    after: { capCents: row.capCents, weekStart: start },
-  });
+  const effectiveWeek = weekStart(signedAt, episode.timeZone);
+  // The monitor may already have carried the previous cap into a later open week.
+  const existingCaps = await data.caps.find({ episodeId: episode.id });
+  const affectedWeeks = new Map([[+effectiveWeek, effectiveWeek]]);
+  for (const cap of existingCaps) {
+    if (cap.weekStart >= effectiveWeek) affectedWeeks.set(+cap.weekStart, cap.weekStart);
+  }
+  for (const start of affectedWeeks.values()) {
+    const [approved] = await ctx.repos.management.reconciliations.find({
+      periodStart: start,
+      status: 'APPROVED',
+    });
+    if (approved) continue;
+    const cap = existingCaps.find((row) => +row.weekStart === +start);
+    if (cap?.capCents === version.weeklyNteCents) continue;
+    const row = cap
+      ? await data.caps.update(cap.id, { capCents: version.weeklyNteCents })
+      : await data.caps.insert({
+          episodeId: episode.id,
+          weekStart: start,
+          capCents: version.weeklyNteCents,
+          notifyThresholdPct: (await loadSettings(ctx.repos)).nteNotifyThresholdPct,
+          notifiedAt: null,
+        });
+    await audit(ctx, {
+      action: 'nte.cap_set',
+      entityType: 'NteCap',
+      entityId: row.id,
+      before: { capCents: cap?.capCents ?? null },
+      after: { capCents: row.capCents, weekStart: start, effectiveAt: signedAt },
+    });
+  }
 }
 
 export async function createQuoteVersion(
@@ -435,7 +478,7 @@ async function syncAgreement(
       signedAt,
     });
     await data.quotes.update(version.quoteId, { status: 'ACCEPTED' });
-    await setCommercialTerms(ctx, episode, version);
+    await setCommercialTerms(ctx, episode, version, signedAt);
     await moveEpisode(ctx, episode, 'SIGN_AGREEMENT', { ...NO_FUNDING, agreementSigned: true });
     await linkedReferral(ctx, episode.id, 'CONTRACTED');
   } else {
@@ -465,7 +508,7 @@ async function syncOrder(
     const [version] = await data.versions.find({ id: proposed.quoteVersionId });
     if (!version) throw new BlockedError('Change order has no quotation');
     await data.sheets.update(proposed.id, { lockedAt: signedAt });
-    await setCommercialTerms(ctx, episode, version);
+    await setCommercialTerms(ctx, episode, version, signedAt);
   }
   await data.changeOrders.update(order.id, { status, signedAt });
   await audit(ctx, {

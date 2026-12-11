@@ -20,3 +20,4 @@ export {
   type OperationsCommand,
   type OperationsFakeCommand,
 } from './schemas/operations.ts';
+export * from './schemas/management.ts';

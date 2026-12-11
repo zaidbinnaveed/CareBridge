@@ -8,7 +8,7 @@ import {
   type LocalDate,
   type NurseFacts,
 } from '@carebridge/domain';
-import type { ServiceContext } from '../context.ts';
+import { staffPrincipal, type ServiceContext } from '../context.ts';
 import { ForbiddenError, NotFoundError, UnauthorizedError } from '../errors.ts';
 import type { CredentialRow, NurseAgreementRow, NurseProfileRow } from '../records.ts';
 
@@ -30,6 +30,27 @@ export function requireCan<A extends Action>(
 export function requireStaff(ctx: ServiceContext): { staffUserId: string } {
   if (ctx.principal.kind !== 'staff') throw new UnauthorizedError('staff sign-in required');
   return { staffUserId: ctx.principal.staffUserId };
+}
+
+/** Recheck management writes after acquiring the transaction lock. */
+export async function currentStaffContext(ctx: ServiceContext) {
+  const { staffUserId } = requireStaff(ctx);
+  const staff = await ctx.repos.staffUsers.get(staffUserId);
+  if (!staff || staff.deletedAt || staff.status !== 'ACTIVE')
+    throw new ForbiddenError('Active staff account required');
+  const delegated =
+    staff.reconciliationDelegatedUntil && staff.reconciliationDelegatedUntil > ctx.now();
+  return {
+    staff,
+    context: {
+      ...ctx,
+      principal: staffPrincipal(
+        staff.id,
+        staff.roles,
+        delegated ? ['RECONCILIATION_APPROVAL'] : [],
+      ),
+    },
+  };
 }
 
 /** The signed-in nurse. Every /api/nurse read is scoped to this id. */

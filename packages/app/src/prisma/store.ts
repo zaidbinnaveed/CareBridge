@@ -40,6 +40,7 @@ import {
   type RetainerWallet,
   type ZipAllowlist,
 } from '@carebridge/db';
+import type { ConfigChangeRequest, Invoice, ReconciliationDraft } from '@carebridge/db';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Prisma, createPrismaClient, type Db } from '@carebridge/db';
 import { ConflictError, NotFoundError } from '../errors.ts';
@@ -115,6 +116,7 @@ const TIMESTAMPS = ['createdAt', 'updatedAt'] as const;
 
 const K = {
   staffUser: [
+    'reconciliationDelegatedUntil',
     'id',
     'email',
     'firstName',
@@ -718,6 +720,21 @@ function createTables(s: PrismaStore) {
       stamps: 'created',
     }),
     opsPayment: s.table<Payment>('payment', (r) => r as unknown as Payment, { stamps: 'both' }),
+    configChanges: s.table<ConfigChangeRequest>(
+      'configChangeRequest',
+      (r) => r as unknown as ConfigChangeRequest,
+      { stamps: 'both' },
+    ),
+    reconciliations: s.table<ReconciliationDraft>(
+      'reconciliationDraft',
+      (r) => r as unknown as ReconciliationDraft,
+      {
+        stamps: 'both',
+        write: (data) =>
+          Object.hasOwn(data, 'summary') ? { ...data, summary: nullableJson(data.summary) } : data,
+      },
+    ),
+    invoices: s.table<Invoice>('invoice', (r) => r as unknown as Invoice, { stamps: 'both' }),
     opsNteCap: s.table<NteCap>('nteCap', (r) => r as unknown as NteCap, { stamps: 'both' }),
     households: s.table<HouseholdRow>('household', toHousehold, { stamps: 'both' }),
     members: s.table<MemberRow>('member', (r) => pick(r, K.member), { stamps: 'both' }),
@@ -853,6 +870,11 @@ function createPrismaRepositories(s: PrismaStore): Repositories {
       listOpenForAccount: (portalAccountId) =>
         t.emailVerifications.find({ portalAccountId, usedAt: null }),
     },
+    management: {
+      configChanges: t.configChanges,
+      reconciliations: t.reconciliations,
+      invoices: t.invoices,
+    },
     operations: {
       allocateCode: async (kind, timeZone, at) => {
         for (;;) {
@@ -871,7 +893,12 @@ function createPrismaRepositories(s: PrismaStore): Repositories {
       referrals: t.opsReferral,
       contacts: t.opsFamilyPayerContact,
       hours: t.opsBusinessHoursCalendar,
-      holidays: t.opsHolidayCalendar,
+      holidays: {
+        ...t.opsHolidayCalendar,
+        remove: async (id) => {
+          await s.db().holidayCalendar.delete({ where: { id } });
+        },
+      },
       postalCodes: t.opsZipAllowlist,
       bands: t.opsComplexityBandConfig,
       rateTables: t.opsRateTable,

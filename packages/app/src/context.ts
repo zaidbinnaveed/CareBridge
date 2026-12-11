@@ -58,8 +58,13 @@ export async function loadSettings(repos: Repositories): Promise<SystemSettings>
 export function staffPrincipal(
   staffUserId: string,
   roles: Extract<Actor, { kind: 'staff' }>['roles'],
+  delegations: NonNullable<Extract<Actor, { kind: 'staff' }>['delegations']> = [],
 ): Principal {
-  return { kind: 'staff', staffUserId, actor: { kind: 'staff', staffUserId, roles } };
+  return {
+    kind: 'staff',
+    staffUserId,
+    actor: { kind: 'staff', staffUserId, roles, ...(delegations.length ? { delegations } : {}) },
+  };
 }
 
 export function nursePrincipal(nurseId: string, portalAccountId: string): Principal {

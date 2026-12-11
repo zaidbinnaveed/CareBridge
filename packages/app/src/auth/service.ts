@@ -665,7 +665,13 @@ export async function resolveSession(
   }
   if (kind === 'staff') {
     const staff = account as StaffUserRow;
-    return staffPrincipal(staff.id, staff.roles);
+    return staffPrincipal(
+      staff.id,
+      staff.roles,
+      staff.reconciliationDelegatedUntil && staff.reconciliationDelegatedUntil > now
+        ? ['RECONCILIATION_APPROVAL']
+        : [],
+    );
   }
   const nurse = await ctx.repos.nurses.findByPortalAccountId(account.id);
   return nurse && !nurse.deletedAt ? nursePrincipal(nurse.id, account.id) : null;

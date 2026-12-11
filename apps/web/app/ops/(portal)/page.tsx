@@ -47,13 +47,14 @@ export default async function OpsTasksPage() {
                 </div>
                 {t.description ? <p className="text-sm">{t.description}</p> : null}
                 <p className="text-sm text-muted">Created {formatDateTime(t.createdAt, tz)}</p>
-                {t.type === 'HANDOFF' && t.episodeId ? (
+                {t.type === 'HANDOFF' && t.episodeId && (
                   <Link className="text-sm underline" href={'/ops/episodes/' + t.episodeId}>
                     Open episode
                   </Link>
-                ) : canWork ? (
+                )}
+                {canWork && (t.type !== 'HANDOFF' || t.ownerId === ctx.principal.staffUserId) && (
                   <TaskDoneButton taskId={t.id} />
-                ) : null}
+                )}
               </Card>
             </li>
           ))}
