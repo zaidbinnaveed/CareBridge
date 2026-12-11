@@ -309,7 +309,7 @@ async function sendEnvelope(
     kind,
     documentVersion,
     signer: { name: payer.firstName + ' ' + payer.lastName, email: payer.email },
-    returnUrl: ctx.appBaseUrl + '/ops/episodes/' + episode.id,
+    returnUrl: ctx.appBaseUrl + '/family/episodes/' + episode.id,
   });
   return { envelopeId: envelope.envelopeId, payerId: payer.id, documentVersion };
 }

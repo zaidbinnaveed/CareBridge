@@ -30,6 +30,7 @@ import {
   type Lead,
   type LedgerEntry,
   type NteCap,
+  type NteIncreaseRequest,
   type Payment,
   type Quote,
   type QuoteVersion,
@@ -236,6 +237,7 @@ const K = {
     'authorStaffId',
     'authorPortalAccountId',
     'body',
+    'audience',
     'clinicalWarning',
     'clinicalWarningTerms',
     'createdAt',
@@ -736,6 +738,11 @@ function createTables(s: PrismaStore) {
     ),
     invoices: s.table<Invoice>('invoice', (r) => r as unknown as Invoice, { stamps: 'both' }),
     opsNteCap: s.table<NteCap>('nteCap', (r) => r as unknown as NteCap, { stamps: 'both' }),
+    capRequests: s.table<NteIncreaseRequest>(
+      'nteIncreaseRequest',
+      (r) => r as unknown as NteIncreaseRequest,
+      { stamps: 'both' },
+    ),
     households: s.table<HouseholdRow>('household', toHousehold, { stamps: 'both' }),
     members: s.table<MemberRow>('member', (r) => pick(r, K.member), { stamps: 'both' }),
     episodes: s.table<EpisodeRow>('episode', (r) => pick(r, K.episode), { stamps: 'both' }),
@@ -912,6 +919,7 @@ function createPrismaRepositories(s: PrismaStore): Repositories {
       ledger: t.opsLedgerEntry,
       payments: t.opsPayment,
       caps: t.opsNteCap,
+      capRequests: t.capRequests,
     },
     episodes: {
       get: async (id) => {
@@ -920,16 +928,20 @@ function createPrismaRepositories(s: PrismaStore): Repositories {
           .findUnique({ where: { id }, include: episodeInclude });
         return r ? episodeView(r) : null;
       },
-      list: async () =>
+      list: async (householdId) =>
         (
-          await s.delegate('episode').findMany({ orderBy: { id: 'asc' }, include: episodeInclude })
+          await s.delegate('episode').findMany({
+            where: householdId ? { householdId } : {},
+            orderBy: { id: 'asc' },
+            include: episodeInclude,
+          })
         ).map(episodeView),
     },
     channels: {
       getChannelForEpisode: (episodeId) => t.channels.first({ episodeId }),
       createChannel: (episodeId) => t.channels.insert({ episodeId }),
-      listMessages: (channelId) =>
-        t.messages.find({ channelId }, [{ createdAt: 'asc' }, { id: 'asc' }]),
+      listMessages: (channelId, audience = 'TEAM') =>
+        t.messages.find({ channelId, audience }, [{ createdAt: 'asc' }, { id: 'asc' }]),
       insertMessage: t.messages.insert,
     },
     nurses: {

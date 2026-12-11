@@ -21,6 +21,7 @@ import type {
   Lead,
   LedgerEntry,
   NteCap,
+  NteIncreaseRequest,
   Payment,
   Quote,
   QuoteVersion,
@@ -285,6 +286,7 @@ export class MemoryStore {
         uniqueBy('invoiceNumber', (r) => r.invoiceNumber),
       ).withTimestamps(),
       opsNteCap: new Table<NteCap>('NteCap', now).withTimestamps(),
+      capRequests: new Table<NteIncreaseRequest>('NteIncreaseRequest', now).withTimestamps(),
       channels: new Table<EpisodeChannelRow>(
         'EpisodeChannel',
         now,
@@ -587,19 +589,26 @@ function createMemoryRepositories(s: MemoryStore): Repositories {
       ledger: operationsTable(t.opsLedgerEntry),
       payments: operationsTable(t.opsPayment),
       caps: operationsTable(t.opsNteCap),
+      capRequests: operationsTable(t.capRequests),
     },
     episodes: {
       get: async (id) => {
         const e = t.episodes.get(id);
         return e ? episodeView(e) : null;
       },
-      list: async () => t.episodes.all().map(episodeView),
+      list: async (householdId) =>
+        (householdId
+          ? t.episodes.where((row) => row.householdId === householdId)
+          : t.episodes.all()
+        ).map(episodeView),
     },
     channels: {
       getChannelForEpisode: async (episodeId) => t.channels.first((c) => c.episodeId === episodeId),
       createChannel: async (episodeId) => t.channels.insert({ episodeId }),
-      listMessages: async (channelId) =>
-        t.messages.where((m) => m.channelId === channelId).sort(byDate((m) => m.createdAt)),
+      listMessages: async (channelId, audience = 'TEAM') =>
+        t.messages
+          .where((m) => m.channelId === channelId && m.audience === audience)
+          .sort(byDate((m) => m.createdAt)),
       insertMessage: async (r) => t.messages.insert(r),
     },
     nurses: {

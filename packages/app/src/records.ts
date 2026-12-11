@@ -188,6 +188,7 @@ export interface ChannelMessageRow {
   readonly authorStaffId: string | null;
   readonly authorPortalAccountId: string | null;
   readonly body: string;
+  readonly audience: 'TEAM' | 'FAMILY';
   readonly clinicalWarning: boolean;
   readonly clinicalWarningTerms: readonly string[];
   readonly createdAt: Date;

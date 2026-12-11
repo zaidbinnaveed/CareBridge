@@ -98,13 +98,16 @@ export interface EpisodeView {
 
 export interface EpisodeRepository {
   get(id: string): Promise<EpisodeView | null>;
-  list(): Promise<EpisodeView[]>;
+  list(householdId?: string): Promise<EpisodeView[]>;
 }
 
 export interface ChannelRepository {
   getChannelForEpisode(episodeId: string): Promise<EpisodeChannelRow | null>;
   createChannel(episodeId: string): Promise<EpisodeChannelRow>;
-  listMessages(channelId: string): Promise<ChannelMessageRow[]>;
+  listMessages(
+    channelId: string,
+    audience?: ChannelMessageRow['audience'],
+  ): Promise<ChannelMessageRow[]>;
   insertMessage(row: NewRow<ChannelMessageRow>): Promise<ChannelMessageRow>;
 }
 

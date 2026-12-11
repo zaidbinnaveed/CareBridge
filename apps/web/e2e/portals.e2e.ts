@@ -1,17 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { STAFF, apiAs, browserAs, newBenchNurse, open } from './support/world';
 
-// Portal entry points: the three Phase 1 portals ask for sign-in; the later
-// phases still show their placeholders.
+// Released portals ask for sign-in and the partner portal has its roadmap placeholder.
 const SIGN_IN = [
   { path: '/nurse', url: /\/nurse\/sign-in$/, heading: 'Sign in' },
   { path: '/ops', url: /\/ops\/sign-in$/, heading: 'Staff sign-in' },
   { path: '/admin', url: /\/admin\/sign-in$/, heading: 'Staff sign-in' },
+  { path: '/family', url: /\/family\/sign-in$/, heading: 'Family sign-in' },
 ];
-const PLACEHOLDERS = [
-  { path: '/family', heading: 'Patient / Family Portal' },
-  { path: '/partner', heading: 'Referral Partner Portal' },
-];
+const PLACEHOLDERS = [{ path: '/partner', heading: 'Referral Partner Portal' }];
 
 for (const { path, url, heading } of SIGN_IN) {
   test(`N-1.1 ${path} requires sign-in`, async ({ page }) => {

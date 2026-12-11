@@ -240,62 +240,83 @@ export async function simulateVendor(ctx: ServiceContext, input: OperationsFakeC
       });
       return { id: episode.id };
     }
-    const receipt = await fakes.retainerPayment.confirmDeposit(input.reference, input.amountCents);
-    const [previous] = await data.payments.find({ processorReference: receipt.reference });
-    if (previous) {
-      if (previous.episodeId !== episode.id || previous.amountCents !== receipt.amountCents) {
-        throw new ConflictError('Processor reference already belongs to a different deposit');
-      }
-      return { id: episode.id };
+    return recordRetainerDeposit(vendor, episode, input, staffUserId);
+  });
+}
+
+/** Caller checks scope. The existing staff and family flows share one atomic deposit. */
+export async function recordRetainerDeposit(
+  ctx: ServiceContext,
+  episode: EpisodeView['episode'],
+  input: { reference: string; amountCents: number },
+  requestedBy: string,
+  payerAccountId?: string,
+) {
+  const data = ctx.repos.operations;
+  const [[payer], [wallet]] = await Promise.all([
+    data.contacts.find({
+      householdId: episode.householdId,
+      isPrimaryPayer: true,
+      deletedAt: null,
+    }),
+    data.wallets.find({ episodeId: episode.id }),
+  ]);
+  if (payerAccountId && payer?.portalAccountId !== payerAccountId) throw new NotFoundError();
+  const reference = payerAccountId ? episode.id + ':' + input.reference : input.reference;
+  const receipt = await ctx.integrations.retainerPayment.confirmDeposit(
+    reference,
+    input.amountCents,
+  );
+  const [previous] = await data.payments.find({ processorReference: receipt.reference });
+  if (previous) {
+    if (
+      previous.episodeId !== episode.id ||
+      previous.amountCents !== receipt.amountCents ||
+      (payerAccountId && previous.payerContactId !== payer?.id)
+    ) {
+      throw new ConflictError('Processor reference already belongs to a different deposit');
     }
-    if (!['CONTRACTED', 'ACTIVE', 'PAUSED'].includes(episode.stage))
-      throw new BlockedError('An open signed agreement is required before funding');
-    const [[payer], [wallet]] = await Promise.all([
-      data.contacts.find({
-        householdId: episode.householdId,
-        isPrimaryPayer: true,
-        deletedAt: null,
-      }),
-      data.wallets.find({ episodeId: episode.id }),
-    ]);
-    if (!payer || !wallet) throw new BlockedError('Primary payer and retainer wallet are required');
-    const now = ctx.now();
-    const payment = await data.payments.insert({
+    return { id: episode.id };
+  }
+  if (!['CONTRACTED', 'ACTIVE', 'PAUSED'].includes(episode.stage))
+    throw new BlockedError('An open signed agreement is required before funding');
+  if (!payer || !wallet) throw new BlockedError('Primary payer and retainer wallet are required');
+  const now = ctx.now();
+  const payment = await data.payments.insert({
+    episodeId: episode.id,
+    walletId: wallet.id,
+    payerContactId: payer.id,
+    method: 'CARD',
+    status: 'SUCCEEDED',
+    amountCents: receipt.amountCents,
+    receivedAt: now,
+    processorReference: receipt.reference,
+  });
+  const entry = await data.ledger.insert({
+    walletId: wallet.id,
+    paymentId: payment.id,
+    invoiceId: null,
+    createdById: null,
+    memo: null,
+    kind: 'DEPOSIT',
+    amountCents: payment.amountCents,
+    occurredAt: now,
+  });
+  await data.contacts.update(payer.id, {
+    paymentMethodReference: receipt.methodReference,
+    paymentMethodVerifiedAt: now,
+  });
+  await audit(ctx, {
+    action: 'payment.retainer_deposited',
+    entityType: 'Payment',
+    entityId: payment.id,
+    after: {
       episodeId: episode.id,
       walletId: wallet.id,
-      payerContactId: payer.id,
-      method: 'CARD',
-      status: 'SUCCEEDED',
-      amountCents: receipt.amountCents,
-      receivedAt: now,
-      processorReference: receipt.reference,
-    });
-    const entry = await data.ledger.insert({
-      walletId: wallet.id,
-      paymentId: payment.id,
-      invoiceId: null,
-      createdById: null,
-      memo: null,
-      kind: 'DEPOSIT',
+      ledgerEntryId: entry.id,
       amountCents: payment.amountCents,
-      occurredAt: now,
-    });
-    await data.contacts.update(payer.id, {
-      paymentMethodReference: receipt.methodReference,
-      paymentMethodVerifiedAt: now,
-    });
-    await audit(vendor, {
-      action: 'payment.retainer_deposited',
-      entityType: 'Payment',
-      entityId: payment.id,
-      after: {
-        episodeId: episode.id,
-        walletId: wallet.id,
-        ledgerEntryId: entry.id,
-        amountCents: payment.amountCents,
-        requestedBy: staffUserId,
-      },
-    });
-    return { id: episode.id };
+      requestedBy,
+    },
   });
+  return { id: episode.id };
 }

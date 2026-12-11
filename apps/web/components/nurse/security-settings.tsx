@@ -19,7 +19,13 @@ export interface DeviceView {
   readonly until: string;
 }
 
-export function SecuritySettings({ devices }: { devices: readonly DeviceView[] }) {
+export function SecuritySettings({
+  devices,
+  kind = 'nurse',
+}: {
+  devices: readonly DeviceView[];
+  kind?: 'nurse' | 'family';
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
@@ -50,13 +56,16 @@ export function SecuritySettings({ devices }: { devices: readonly DeviceView[] }
       });
     }
     setBusy('password');
-    const r = await api('/api/auth/nurse/password', { body: parsed.data });
+    const r = await api(`/api/auth/${kind}/password`, { body: parsed.data });
     setBusy(null);
     if (!r.ok) return setMessage({ tone: 'danger', text: r.error.message });
     form.reset();
     setMessage({
       tone: 'success',
-      text: 'Password changed. Other sign-ins have ended and no device is remembered any more.',
+      text:
+        kind === 'nurse'
+          ? 'Password changed. Other sign-ins have ended and no device is remembered any more.'
+          : 'Password changed. Other sign-ins have ended.',
     });
     router.refresh();
   }
@@ -66,38 +75,40 @@ export function SecuritySettings({ devices }: { devices: readonly DeviceView[] }
       <h2 id="security-heading" className="text-lg font-semibold">
         Sign-in and security
       </h2>
-      <section aria-labelledby="devices-heading" className="space-y-2">
-        <h3 id="devices-heading" className="font-medium">
-          Remembered devices
-        </h3>
-        {devices.length === 0 ? (
-          <p className="text-muted">
-            No device skips the code. You can tick “Remember this device” when you sign in.
-          </p>
-        ) : (
-          <ul className="space-y-2">
-            {devices.map((d) => (
-              <li
-                key={d.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3"
-              >
-                <div className="min-w-0">
-                  <p className="break-words">
-                    {d.label}
-                    {d.current ? <span className="ml-1 text-muted">(this device)</span> : null}
-                  </p>
-                  <p className="text-sm text-muted">
-                    Last used {d.lastUsed}; remembered until {d.until}
-                  </p>
-                </div>
-                <Button variant="secondary" busy={busy === d.id} onClick={() => revoke(d.id)}>
-                  Forget
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      {kind === 'nurse' && (
+        <section aria-labelledby="devices-heading" className="space-y-2">
+          <h3 id="devices-heading" className="font-medium">
+            Remembered devices
+          </h3>
+          {devices.length === 0 ? (
+            <p className="text-muted">
+              No device skips the code. You can tick “Remember this device” when you sign in.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {devices.map((d) => (
+                <li
+                  key={d.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3"
+                >
+                  <div className="min-w-0">
+                    <p className="break-words">
+                      {d.label}
+                      {d.current ? <span className="ml-1 text-muted">(this device)</span> : null}
+                    </p>
+                    <p className="text-sm text-muted">
+                      Last used {d.lastUsed}; remembered until {d.until}
+                    </p>
+                  </div>
+                  <Button variant="secondary" busy={busy === d.id} onClick={() => revoke(d.id)}>
+                    Forget
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       <form
         onSubmit={changePassword}

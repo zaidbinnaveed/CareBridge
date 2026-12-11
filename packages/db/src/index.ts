@@ -21,6 +21,7 @@ export type {
   Invoice,
   LedgerEntry,
   NteCap,
+  NteIncreaseRequest,
   Payment,
   Quote,
   QuoteVersion,

@@ -20,6 +20,11 @@ export type Principal =
       readonly portalAccountId: string;
       readonly actor: Extract<Actor, { kind: 'nurse' }>;
     }
+  | {
+      readonly kind: 'family';
+      readonly portalAccountId: string;
+      readonly actor: Extract<Actor, { kind: 'family' }>;
+    }
   /** Background jobs and vendor callbacks. */
   | { readonly kind: 'system'; readonly job: string }
   /** Not signed in yet (sign-up, sign-in, email verification). */
@@ -69,6 +74,14 @@ export function staffPrincipal(
 
 export function nursePrincipal(nurseId: string, portalAccountId: string): Principal {
   return { kind: 'nurse', nurseId, portalAccountId, actor: { kind: 'nurse', nurseId } };
+}
+
+export function familyPrincipal(householdId: string, portalAccountId: string): Principal {
+  return {
+    kind: 'family',
+    portalAccountId,
+    actor: { kind: 'family', householdId, portalAccountId },
+  };
 }
 
 export const systemPrincipal = (job: string): Principal => ({ kind: 'system', job });

@@ -14,7 +14,7 @@ import { api, type ApiError } from '@/lib/api';
 
 type Step = 'password' | 'enrol' | 'code';
 
-export function SignInForm({ kind, home }: { kind: 'nurse' | 'staff'; home: string }) {
+export function SignInForm({ kind, home }: { kind: 'nurse' | 'staff' | 'family'; home: string }) {
   const router = useRouter();
   const [step, setStep] = useState<Step>('password');
   const [busy, setBusy] = useState(false);

@@ -308,6 +308,16 @@ function nurseEndpoints(): Endpoint[] {
 }
 
 const ID = '00000000-0000-7000-8000-000000000000';
+function familyEndpoints(): Endpoint[] {
+  return [
+    { route: 'family/episodes', method: 'GET' },
+    { route: 'family/episodes/[id]', method: 'GET', params: { id: ID } },
+    { route: 'family/episodes/[id]', method: 'POST', params: { id: ID } },
+    { route: 'family/episodes/[id]/messages', method: 'GET', params: { id: ID } },
+    { route: 'family/episodes/[id]/messages', method: 'POST', params: { id: ID } },
+  ];
+}
+
 function staffEndpoints(): Endpoint[] {
   return [
     { route: 'staff/nurses', method: 'GET' },
@@ -352,6 +362,8 @@ function staffEndpoints(): Endpoint[] {
     { route: 'staff/management', method: 'POST', body: { action: 'approveWeek', id: ID } },
     { route: 'staff/operations/leads', method: 'GET' },
     { route: 'staff/operations/episodes/[id]', method: 'GET', params: { id: ID } },
+    { route: 'staff/operations/family/[id]', method: 'POST', params: { id: ID } },
+    { route: 'staff/operations/family/[id]/messages', method: 'POST', params: { id: ID } },
     { route: 'staff/assignable-nurses', method: 'GET' },
     { route: 'staff/shifts', method: 'GET' },
     { route: 'staff/shifts', method: 'POST', body: {} },
@@ -404,9 +416,11 @@ function staffEndpoints(): Endpoint[] {
 const label = (e: Endpoint) => `${e.method} /api/${e.route}`;
 
 describe('the endpoint tables cover every route', () => {
-  it('lists every /api/nurse and /api/staff route file', () => {
-    const files = routeFiles(API).filter((r) => r.startsWith('nurse/') || r.startsWith('staff/'));
-    const listed = new Set([...nurseEndpoints(), ...staffEndpoints()].map((e) => e.route));
+  it('lists every /api/nurse, /api/family and /api/staff route file', () => {
+    const files = routeFiles(API).filter((r) => /^(nurse|family|staff)\//.test(r));
+    const listed = new Set(
+      [...nurseEndpoints(), ...familyEndpoints(), ...staffEndpoints()].map((e) => e.route),
+    );
     expect(files.filter((f) => !listed.has(f))).toEqual([]);
   });
 });
@@ -503,6 +517,14 @@ describe('sessions: anonymous callers, and staff vs nurse separation', () => {
     const e: Endpoint = { route: 'nurse/me', method: 'PATCH', body: { phone: '+1 555 0100' } };
     expect((await call(e, world.cookies.ben, 'https://evil.example')).status).toBe(403);
     expect((await call(e, world.cookies.ben, 'http://app.test')).status).toBe(200);
+  });
+
+  it('every family endpoint requires a family session', async () => {
+    for (const e of familyEndpoints()) {
+      for (const cookie of [null, world.cookies.bella, world.cookies.staff]) {
+        expect((await call(e, cookie)).status, label(e)).toBe(401);
+      }
+    }
   });
 
   it('a nurse-side clinical field is rejected by the schema (400), never stored', async () => {

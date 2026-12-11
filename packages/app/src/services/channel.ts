@@ -17,7 +17,8 @@ import { audit } from '../audit.ts';
 import { loadSettings, type ServiceContext } from '../context.ts';
 import { NotFoundError, WarningRequiredError } from '../errors.ts';
 import type { ChannelMessageRow } from '../records.ts';
-import { requireCan, requireNurse } from './support.ts';
+import { familyEpisode, staffFamilyEpisode } from './family-access.ts';
+import { currentStaffContext, requireCan, requireNurse } from './support.ts';
 
 async function channelFor(ctx: ServiceContext, episodeId: string) {
   return (
@@ -108,20 +109,23 @@ async function post(
   episodeId: string,
   input: { body: string; acknowledgeWarning: boolean },
   author: { staffId: string | null; portalAccountId: string | null },
+  audience: ChannelMessageRow['audience'] = 'TEAM',
+  checkAccess?: () => Promise<unknown>,
 ) {
   const settings = await loadSettings(ctx.repos);
   const terms = clinicalKeywordsInText(input.body, settings.clinicalKeywords);
-  const channel = await channelFor(ctx, episodeId);
   if (terms.length > 0 && !input.acknowledgeWarning) {
     // Logged in its own transaction so the record survives the refusal below.
-    await ctx.repos.transaction(() =>
-      audit(ctx, {
+    await ctx.repos.transaction(async () => {
+      await checkAccess?.();
+      const channel = await channelFor(ctx, episodeId);
+      await audit(ctx, {
         action: 'channel.clinicalWarning.shown',
         entityType: 'EpisodeChannel',
         entityId: channel.id,
-        after: { terms },
-      }),
-    );
+        after: { terms, audience },
+      });
+    });
     throw new WarningRequiredError(
       'CLINICAL_KEYWORD_WARNING',
       'This message may contain clinical information. The channel is for operational notes only; clinical details belong in the clinical record system. Edit the message, or post it anyway.',
@@ -129,11 +133,14 @@ async function post(
     );
   }
   return ctx.repos.transaction(async () => {
+    await checkAccess?.();
+    const channel = await channelFor(ctx, episodeId);
     const row = await ctx.repos.channels.insertMessage({
       channelId: channel.id,
       authorStaffId: author.staffId,
       authorPortalAccountId: author.portalAccountId,
       body: input.body,
+      audience,
       clinicalWarning: terms.length > 0,
       clinicalWarningTerms: terms,
     });
@@ -142,7 +149,7 @@ async function post(
         terms.length > 0 ? 'channel.message.postedWithClinicalWarning' : 'channel.message.posted',
       entityType: 'ChannelMessage',
       entityId: row.id,
-      after: { channelId: channel.id, clinicalWarning: terms.length > 0, terms },
+      after: { channelId: channel.id, audience, clinicalWarning: terms.length > 0, terms },
     });
     return row;
   });
@@ -189,4 +196,50 @@ export async function postToStaffChannel(
   const row = await post(ctx, episodeId, input, { staffId, portalAccountId: null });
   const [dto] = await toDtos(ctx, [row]);
   return dto as NurseChannelMessageDto;
+}
+
+function familyMessageDto(row: ChannelMessageRow) {
+  return {
+    id: row.id,
+    body: row.body,
+    createdAt: row.createdAt.toISOString(),
+    from: row.authorStaffId ? 'Care coordination' : 'Family',
+  };
+}
+
+export async function getFamilyMessages(ctx: ServiceContext, id: string) {
+  if (ctx.principal.kind === 'staff') await staffFamilyEpisode(ctx, id);
+  else await familyEpisode(ctx, id);
+  const channel = await ctx.repos.channels.getChannelForEpisode(id);
+  return channel
+    ? (await ctx.repos.channels.listMessages(channel.id, 'FAMILY')).map(familyMessageDto)
+    : [];
+}
+
+export async function postFamilyMessage(
+  ctx: ServiceContext,
+  id: string,
+  input: { body: string; acknowledgeWarning: boolean },
+) {
+  const p = ctx.principal;
+  const check = async () => {
+    const { episode } =
+      p.kind === 'staff'
+        ? await staffFamilyEpisode((await currentStaffContext(ctx)).context, id)
+        : await familyEpisode(ctx, id);
+    if (episode.stage === 'CLOSED') throw new NotFoundError('Conversation is closed');
+  };
+  await check();
+  const row = await post(
+    ctx,
+    id,
+    input,
+    {
+      staffId: p.kind === 'staff' ? p.staffUserId : null,
+      portalAccountId: p.kind === 'family' ? p.portalAccountId : null,
+    },
+    'FAMILY',
+    check,
+  );
+  return familyMessageDto(row);
 }

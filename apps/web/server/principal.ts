@@ -23,6 +23,7 @@ import { getApp, isProduction, testMode } from './runtime';
 export const SESSION_COOKIE: Record<AccountKind, string> = {
   staff: 'cb_staff',
   portal: 'cb_nurse',
+  family: 'cb_family',
 };
 /**
  * Nurse portal only (owner decision 2026-11-28): marks a trusted device on
@@ -32,6 +33,7 @@ export const DEVICE_COOKIE = 'cb_nurse_device';
 export const PENDING_COOKIE: Record<AccountKind, string> = {
   staff: 'cb_staff_pending',
   portal: 'cb_nurse_pending',
+  family: 'cb_family_pending',
 };
 
 export function readCookie(request: Request, name: string): string | null {
@@ -109,6 +111,12 @@ export async function nurseContext(request: Request): Promise<ServiceContext> {
 export async function staffContext(request: Request): Promise<ServiceContext> {
   const p = await principalFor(request, 'staff');
   if (!p || p.kind !== 'staff') throw new UnauthorizedError('staff sign-in required');
+  return context(request, p);
+}
+
+export async function familyContext(request: Request): Promise<ServiceContext> {
+  const p = await principalFor(request, 'family');
+  if (!p || p.kind !== 'family') throw new UnauthorizedError('family sign-in required');
   return context(request, p);
 }
 

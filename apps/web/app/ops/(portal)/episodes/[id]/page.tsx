@@ -1,9 +1,11 @@
-import { channel, operations } from '@carebridge/app';
+import { channel, family, operations } from '@carebridge/app';
 import { can } from '@carebridge/domain';
 import { Badge, Card, PageHeader } from '@carebridge/ui';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { NoAccess, readOrForbidden } from '@/components/staff/access';
+import { FamilyAmountForm, FamilyProvision } from '@/components/family/family-actions';
+import { FamilyConversation } from '@/components/family/family-conversation';
 import {
   AssessmentForm,
   EpisodeButton,
@@ -38,6 +40,11 @@ export default async function EpisodeDetails({ params }: { params: Promise<{ id:
     : null;
   const currency = data.rateSheet?.lines.currency ?? data.currency;
   const money = (cents: number) => formatMoney(cents, currency);
+  const familyEndpoint = '/api/staff/operations/family/' + id;
+  const familyAccess = data.canManage && data.managed ? await family.staffOverview(ctx, id) : null;
+  const familyMessages = familyAccess?.provisioned
+    ? await channel.getFamilyMessages(ctx, id)
+    : null;
   const previous = latest
     ? {
         tier: latest.lines.tier,
@@ -212,6 +219,42 @@ export default async function EpisodeDetails({ params }: { params: Promise<{ id:
               <StaffChannelForm id={id} />
             )}
           </Card>
+        )}
+        {familyAccess && (
+          <Card className="space-y-3">
+            <h2 className="text-lg font-semibold">Family access</h2>
+            {familyAccess.provisioned ? (
+              <p>Account provisioned for {familyAccess.email}.</p>
+            ) : data.stage !== 'CLOSED' && familyAccess.email ? (
+              <>
+                <p>Primary payer email {familyAccess.email}</p>
+                <FamilyProvision endpoint={familyEndpoint} />
+              </>
+            ) : (
+              <p>No family account is linked.</p>
+            )}
+            {familyAccess.provisioned && currency && data.rateSheet && data.stage !== 'CLOSED' && (
+              <FamilyAmountForm
+                endpoint={familyEndpoint}
+                action="requestIncrease"
+                currency={currency}
+              />
+            )}
+            {familyAccess.requests.map((request) => (
+              <p key={request.id}>
+                Weekly cap request {money(request.proposedCapCents)} ·{' '}
+                {request.status.toLowerCase()}
+              </p>
+            ))}
+          </Card>
+        )}
+        {familyMessages && (
+          <FamilyConversation
+            id={id}
+            timeZone={data.timeZone}
+            messages={familyMessages}
+            endpoint={data.stage === 'CLOSED' ? null : familyEndpoint + '/messages'}
+          />
         )}
       </div>
     </>

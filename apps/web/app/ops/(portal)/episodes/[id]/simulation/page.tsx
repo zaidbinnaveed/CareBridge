@@ -1,4 +1,4 @@
-import { operations } from '@carebridge/app';
+import { family, operations } from '@carebridge/app';
 import { Card, PageHeader } from '@carebridge/ui';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -13,6 +13,7 @@ export default async function SimulationPage({ params }: { params: Promise<{ id:
   const ctx = await staffPage('ops');
   const episode = await readOrForbidden(() => operations.getEpisode(ctx, id));
   if (!episode?.canManage || !episode.managed) notFound();
+  const { provisioned } = await family.staffOverview(ctx, id);
   const pending = [
     ...episode.agreements.map((agreement) => ({
       envelopeId: agreement.envelopeId,
@@ -32,15 +33,19 @@ export default async function SimulationPage({ params }: { params: Promise<{ id:
       </Link>
       <PageHeader title="Vendor simulator" description={episode.code + ' · Fictional data only'} />
       <Card className="space-y-3">
-        {pending.map((document) => (
-          <Link
-            className="btn"
-            key={document.envelopeId}
-            href={'/dev/fake-esign/' + document.envelopeId}
-          >
-            {document.label}
-          </Link>
-        ))}
+        {provisioned && pending.length > 0 && (
+          <p>The provisioned payer can sign through the Family portal.</p>
+        )}
+        {!provisioned &&
+          pending.map((document) => (
+            <Link
+              className="btn"
+              key={document.envelopeId}
+              href={'/dev/fake-esign/' + document.envelopeId}
+            >
+              {document.label}
+            </Link>
+          ))}
         <VendorFixture id={id} stage={episode.stage} />
       </Card>
     </>

@@ -45,11 +45,12 @@ export interface AuditInput {
 
 export async function audit(ctx: ServiceContext, input: AuditInput): Promise<AuditLogRow> {
   const p = ctx.principal;
+  const portalId = p.kind === 'nurse' || p.kind === 'family' ? p.portalAccountId : null;
   return ctx.repos.audit.append({
     occurredAt: ctx.now(),
-    actorType: p.kind === 'staff' ? 'STAFF' : p.kind === 'nurse' ? 'PORTAL_ACCOUNT' : 'SYSTEM',
+    actorType: p.kind === 'staff' ? 'STAFF' : portalId ? 'PORTAL_ACCOUNT' : 'SYSTEM',
     actorStaffId: p.kind === 'staff' ? p.staffUserId : null,
-    actorPortalAccountId: p.kind === 'nurse' ? p.portalAccountId : null,
+    actorPortalAccountId: portalId,
     action: input.action,
     entityType: input.entityType,
     entityId: input.entityId,

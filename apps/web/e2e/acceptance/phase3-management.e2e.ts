@@ -2,8 +2,10 @@ import { addDays, localDateInZone, payPeriodContaining } from '@carebridge/domai
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { approveAll, markDocumentationComplete } from '../support/flows';
+import { totp } from '../support/totp';
 import {
   BUSINESS_TZ,
+  E2E_PASSWORD,
   STAFF,
   apiAs,
   at,
@@ -25,34 +27,27 @@ async function accept(
   return response.json();
 }
 
-test('Phase 3 approves a care week from Phase 1 hours and Phase 2 terms, then reports the invoice', async ({
-  browser,
-}, info) => {
-  test.setTimeout(150_000);
-  const nurse = await newBenchNurse(info);
-  const cc = await apiAs(info, 'staff', STAFF.coordinator);
-  const ops = '/api/staff/operations';
-  const seeded = (await (await cc.get('/api/staff/episodes')).json()) as {
-    coordinatorId: string;
-  }[];
-  const name = unique('Review');
+const ops = '/api/staff/operations';
+
+async function createQuotedEpisode(cc: APIRequestContext, coordinatorId: string, name: string) {
+  const email = name.toLowerCase() + '@household.test';
   const lead = await accept(cc, ops, {
     action: 'createLead',
     source: 'PHONE',
     contactName: name,
-    contactEmail: 'payer@example.test',
+    contactEmail: email,
     postalCode: '10001',
   });
   await accept(cc, ops, { action: 'contact', id: lead.id });
-  const episode = await accept(cc, ops, {
+  const { id } = (await accept(cc, ops, {
     action: 'intake',
     id: lead.id,
-    coordinatorId: seeded[0]!.coordinatorId,
+    coordinatorId,
     firstName: name,
     lastName: 'Example',
     payerFirstName: 'Test',
     payerLastName: 'Payer',
-    payerEmail: 'payer@example.test',
+    payerEmail: email,
     addressLine1: '54 Example Avenue',
     city: 'Sampletown',
     region: 'NY',
@@ -60,25 +55,85 @@ test('Phase 3 approves a care week from Phase 1 hours and Phase 2 terms, then re
     longitude: -73.9972,
     smsConsent: false,
     emailConsent: false,
-  });
-  const id = episode.id as string;
-  const details = '/api/staff/operations/episodes/' + id;
+  })) as { id: string };
   await accept(cc, '/api/dev/operations', { action: 'assessment', id });
   await accept(cc, ops, { action: 'assessment', id, complexity: 'GREEN' });
   await accept(cc, ops, { action: 'quote', id, tier: 'RN', weeklyHours: 8, capCents: 1_440_000 });
   await accept(cc, ops, { action: 'send', id });
+  return { id, email, name };
+}
+
+test('Phases 1–4 share scheduling, signing, funding and reconciliation within household scope', async ({
+  browser,
+  page: familyPage,
+}, info) => {
+  test.setTimeout(180_000);
+  const nurse = await newBenchNurse(info);
+  const cc = await apiAs(info, 'staff', STAFF.coordinator);
+  const seeded = (await (await cc.get('/api/staff/episodes')).json()) as {
+    coordinatorId: string;
+  }[];
+  const { id, email, name } = await createQuotedEpisode(
+    cc,
+    seeded[0]!.coordinatorId,
+    unique('Review'),
+  );
+  const other = await createQuotedEpisode(cc, seeded[0]!.coordinatorId, unique('Other'));
+  const details = '/api/staff/operations/episodes/' + id;
   const sent = await (await cc.get(details)).json();
-  const signing = await cc.post('/api/dev/fake-esign/' + sent.agreements[0].envelopeId, {
-    form: { decision: 'sign' },
-    maxRedirects: 0,
-  });
-  expect(signing.status()).toBe(303);
-  await accept(cc, '/api/dev/operations', {
-    action: 'fund',
-    id,
-    amountCents: 1_440_000,
-    reference: randomUUID(),
-  });
+  const foreign = await (await cc.get('/api/staff/operations/episodes/' + other.id)).json();
+  const staffFamily = '/api/staff/operations/family/' + id;
+  const familyEndpoint = '/api/family/episodes/' + id;
+  await accept(cc, staffFamily, { action: 'provision', password: E2E_PASSWORD });
+
+  await open(familyPage, '/family');
+  await expect(familyPage).toHaveURL(/family\/sign-in$/);
+  await familyPage.getByLabel('Email').fill(email);
+  await familyPage.getByLabel('Password').fill(E2E_PASSWORD);
+  await familyPage.getByRole('button', { name: 'Continue' }).click();
+  const secret = (await familyPage.getByTestId('mfa-secret').textContent())!;
+  expect((await familyPage.request.get(familyEndpoint)).status()).toBe(401);
+  await familyPage.getByLabel('6-digit code').fill(totp(secret, new Date(Date.now() - 30_000)));
+  await familyPage.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(familyPage.getByRole('heading', { name: 'Your care' })).toBeVisible();
+  const engagement = familyPage.getByRole('link', { name, exact: true });
+  await expect(engagement).toBeVisible();
+  await expect(familyPage.getByRole('link', { name: other.name, exact: true })).toHaveCount(0);
+
+  const outside = '/api/family/episodes/' + other.id;
+  const outsideSignature = '/dev/fake-esign/' + foreign.agreements[0].envelopeId;
+  expect((await familyPage.request.get(outside)).status()).toBe(404);
+  expect((await familyPage.request.get(outside + '/messages')).status()).toBe(404);
+  expect(
+    (await familyPage.request.post(outside + '/messages', { data: { body: 'Hidden' } })).status(),
+  ).toBe(404);
+  expect(
+    (
+      await familyPage.request.post(outside, {
+        data: { action: 'deposit', amountCents: 1_440_000, reference: randomUUID() },
+      })
+    ).status(),
+  ).toBe(404);
+  expect((await familyPage.request.get(outsideSignature)).status()).toBe(404);
+  expect(
+    (
+      await familyPage.request.post('/api' + outsideSignature, {
+        form: { decision: 'sign' },
+        maxRedirects: 0,
+      })
+    ).status(),
+  ).toBe(404);
+  expect((await familyPage.request.get('/api/nurse/me')).status()).toBe(401);
+  expect((await familyPage.request.get('/api/staff/episodes')).status()).toBe(401);
+
+  await engagement.click();
+  await familyPage.getByRole('link', { name: 'Review and sign family agreement' }).click();
+  await expect(familyPage.getByRole('heading', { name: 'Family agreement' })).toBeVisible();
+  await familyPage.getByRole('button', { name: 'Sign document' }).click();
+  await expect(familyPage).toHaveURL('/family/episodes/' + id);
+  await familyPage.getByLabel('Deposit amount (PKR)').fill('14400');
+  await familyPage.getByRole('button', { name: 'Simulate deposit' }).click();
+  await expect(familyPage.getByText('Rs 14,400 available')).toBeVisible();
   await accept(cc, ops, { action: 'activate', id });
 
   // The desktop and mobile projects reconcile different weeks on their shared server.
@@ -103,6 +158,55 @@ test('Phase 3 approves a care week from Phase 1 hours and Phase 2 terms, then re
     nurseId: nurse.id,
     acknowledgeFatigueWarning: true,
   });
+  await familyPage.reload();
+  await expect(familyPage.getByText(nurse.displayName + ' · RN')).toBeVisible();
+  const assignment = (await (await familyPage.request.get(familyEndpoint)).json()).schedule[0];
+  expect(Object.keys(assignment).sort()).toEqual(['endsAt', 'firstName', 'id', 'role', 'startsAt']);
+
+  await accept(
+    cc,
+    '/api/staff/channels/' + id + '/messages',
+    { body: 'Internal handoff' },
+    undefined,
+    201,
+  );
+  await accept(cc, staffFamily + '/messages', { body: 'Your visit is scheduled.' });
+  await familyPage.reload();
+  await expect(familyPage.getByText('Your visit is scheduled.')).toBeVisible();
+  await expect(familyPage.getByText('Internal handoff')).toHaveCount(0);
+  await familyPage
+    .getByLabel('Message or handoff note')
+    .fill('Thank you for scheduling the visit.');
+  await familyPage.getByRole('button', { name: 'Post', exact: true }).click();
+  await expect(familyPage.getByText('Thank you for scheduling the visit.')).toBeVisible();
+  const handoff = await (await cc.get('/api/staff/channels/' + id + '/messages')).json();
+  expect(handoff.messages.map((row: { body: string }) => row.body)).toEqual(['Internal handoff']);
+
+  await familyPage.setExtraHTTPHeaders(at(startsAt));
+  await accept(
+    cc,
+    staffFamily,
+    { action: 'requestIncrease', amountCents: 1_500_000 },
+    at(startsAt),
+  );
+  await familyPage.reload();
+  await familyPage.getByRole('button', { name: 'Decline increase' }).click();
+  await expect(familyPage.getByText('declined', { exact: true })).toBeVisible();
+  const increase = await accept(
+    cc,
+    staffFamily,
+    { action: 'requestIncrease', amountCents: 1_600_000 },
+    at(startsAt),
+  );
+  const deniedResponse = await familyPage.request.post(outside, {
+    data: { action: 'respond', requestId: increase.id, accept: true },
+  });
+  expect(deniedResponse.status()).toBe(404);
+  await familyPage.reload();
+  await familyPage.getByRole('button', { name: 'Accept increase' }).click();
+  await expect(familyPage.getByText('accepted', { exact: true })).toBeVisible();
+  await expect(familyPage.getByText(/billed of Rs 16,000/)).toBeVisible();
+
   const position = { lat: 40.7506, lng: -73.9972, accuracyM: 5 };
   const nurseShift = '/api/nurse/shifts/' + shift.id;
   await accept(nurse.api, nurseShift + '/clock-in', { position }, at(startsAt));
@@ -134,6 +238,9 @@ test('Phase 3 approves a care week from Phase 1 hours and Phase 2 terms, then re
     { action: 'prepare', date: careWeek },
     at(reviewAt),
   );
+  expect(draft.summary.episodes).toContainEqual(
+    expect.objectContaining({ episodeId: id, capCents: 1_600_000, proposedCents: 1_440_000 }),
+  );
   const denied = await bill.post('/api/staff/management', {
     data: { action: 'approveWeek', id: draft.id },
     headers: at(reviewAt),
@@ -161,6 +268,11 @@ test('Phase 3 approves a care week from Phase 1 hours and Phase 2 terms, then re
     await open(page, path);
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
   }
+  await familyPage.reload();
+  await expect(familyPage.getByText('Rs 0 available')).toBeVisible();
+  await expect(
+    familyPage.getByText('INV-' + sent.code + '-' + careWeek, { exact: false }),
+  ).toBeVisible();
   await admin.close();
   const historical = await (await cc.get(details, { headers: at(startsAt) })).json();
   expect(historical.nte.spentCents).toBe(1_440_000);

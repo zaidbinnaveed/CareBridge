@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { fakeSigner } from '@/server/fake-signing';
+import { commercialSigningPath, fakeSigner } from '@/server/fake-signing';
 
 /** The local fake e-signature vendor's signing screen. */
 export default async function FakeSigningPage({
@@ -10,6 +10,7 @@ export default async function FakeSigningPage({
   const { envelopeId } = await params;
   let envelope: ReturnType<Awaited<ReturnType<typeof fakeSigner>>['describe']>;
   try {
+    if (envelopeId.startsWith('fake-commercial-')) await commercialSigningPath(envelopeId);
     envelope = (await fakeSigner(envelopeId)).describe(envelopeId);
   } catch {
     notFound();

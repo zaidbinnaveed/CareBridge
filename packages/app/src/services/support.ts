@@ -22,7 +22,7 @@ export function requireCan<A extends Action>(
   // Background jobs and vendor callbacks act as SYSTEM. A system principal is only
   // ever created by trusted server code (the scheduler), never from a request.
   if (p.kind === 'system') return;
-  if (p.kind !== 'staff' && p.kind !== 'nurse') throw new UnauthorizedError();
+  if (p.kind === 'anonymous') throw new UnauthorizedError();
   const decision = authorize(p.actor, action, resource);
   if (!decision.allowed) throw new ForbiddenError(`${action}: ${decision.reason}`);
 }

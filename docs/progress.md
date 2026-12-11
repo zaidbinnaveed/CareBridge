@@ -1,5 +1,9 @@
 # Progress
 
+## Phase 4 - Patient and Family
+
+The Family portal uses the existing episode, staffing, agreement, retainer and invoice records. Its acceptance gate covers household-scoped reads and writes across schedules, signing, billing, cap responses and messages. [Phase 4 plan](phase-4-plan.md) · [Phase 4 report](phase-4-report.md)
+
 ## Phase 3 - Admin and Management
 
 The [Phase 3 plan](phase-3-plan.md) and [implementation report](phase-3-report.md) cover the shared Admin dashboard, Monday reconciliation, NTE monitoring, config approvals, reports and staff administration. The [combined Phase 1 and 2 report](implementation-report.md) records the foundation and Operations release.

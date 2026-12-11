@@ -22,6 +22,7 @@ import { CREDENTIAL_TYPES, type NurseRoleTier, type SystemSettings } from '@care
 import type { NurseSignUpInput } from '@carebridge/domain/schemas';
 import { auditAccount, redact } from '../audit.ts';
 import {
+  familyPrincipal,
   loadSettings,
   nursePrincipal,
   staffPrincipal,
@@ -49,8 +50,13 @@ import {
 import { RateLimiter } from './rate-limit.ts';
 import { generateTotpSecret, otpauthUri, verifyTotp } from './totp.ts';
 
-export type AccountKind = 'staff' | 'portal';
+export type AccountKind = 'staff' | 'portal' | 'family';
 type Account = StaffUserRow | PortalAccountRow;
+
+function matchesKind(account: Account, kind: AccountKind): boolean {
+  if (kind === 'staff') return 'roles' in account;
+  return 'type' in account && account.type === (kind === 'family' ? 'FAMILY' : 'NURSE');
+}
 
 const PENDING_SESSION_MS = 10 * 60 * 1000;
 const GENERIC_FAILURE = 'email or password is incorrect';
@@ -88,7 +94,7 @@ async function auditAuth(
       requestId: ctx.request.requestId,
     });
   } else {
-    await auditAccount(ctx, kind === 'portal' ? (account?.id ?? null) : null, entry);
+    await auditAccount(ctx, kind !== 'staff' ? (account?.id ?? null) : null, entry);
   }
 }
 
@@ -307,10 +313,7 @@ export async function signIn(
     const { accounts } = repos(ctx, kind);
     const account = await accounts.findByEmail(input.email);
     const usable =
-      account &&
-      !account.deletedAt &&
-      account.passwordHash !== null &&
-      (kind === 'staff' || (account as PortalAccountRow).type === 'NURSE');
+      account && !account.deletedAt && account.passwordHash !== null && matchesKind(account, kind);
     if (!usable) {
       // Same work and the same answer whether or not the account exists.
       await verifyPassword(input.password, await dummyPasswordHash());
@@ -335,7 +338,7 @@ export async function signIn(
       await auditAuth(ctx, kind, account, 'auth.signIn.failed', { reason: 'disabled' });
       return fail(new UnauthorizedError(GENERIC_FAILURE, 'INVALID_CREDENTIALS'));
     }
-    if (kind === 'portal' && (account as PortalAccountRow).emailVerifiedAt === null) {
+    if ('emailVerifiedAt' in account && account.emailVerifiedAt === null) {
       await auditAuth(ctx, kind, account, 'auth.signIn.failed', { reason: 'email not verified' });
       return fail(
         new UnauthorizedError(
@@ -380,7 +383,7 @@ async function pendingSession(ctx: ServiceContext, kind: AccountKind, token: str
     throw new UnauthorizedError('sign in again', 'SESSION_EXPIRED');
   }
   const account = await accounts.get(session.accountId);
-  if (!account || account.deletedAt)
+  if (!account || account.deletedAt || account.status !== 'ACTIVE' || !matchesKind(account, kind))
     throw new UnauthorizedError('sign in again', 'SESSION_EXPIRED');
   if (isLocked(account, now)) {
     throw new UnauthorizedError('Too many failed attempts. Try again later.', 'ACCOUNT_LOCKED');
@@ -644,7 +647,8 @@ async function activeSession(
     return null;
   }
   const account = await accounts.get(session.accountId);
-  if (!account || account.deletedAt || account.status !== 'ACTIVE') return null;
+  if (!account || account.deletedAt || account.status !== 'ACTIVE' || !matchesKind(account, kind))
+    return null;
   return { session, account };
 }
 
@@ -673,6 +677,14 @@ export async function resolveSession(
         : [],
     );
   }
+  if (kind === 'family') {
+    const [contact] = await ctx.repos.operations.contacts.find({
+      portalAccountId: account.id,
+      isPrimaryPayer: true,
+      deletedAt: null,
+    });
+    return contact ? familyPrincipal(contact.householdId, account.id) : null;
+  }
   const nurse = await ctx.repos.nurses.findByPortalAccountId(account.id);
   return nurse && !nurse.deletedAt ? nursePrincipal(nurse.id, account.id) : null;
 }
@@ -683,8 +695,10 @@ export async function signOut(ctx: ServiceContext, kind: AccountKind, token: str
     const { sessions, accounts } = repos(ctx, kind);
     const session: SessionRow | null = await sessions.findByTokenHash(sha256(token));
     if (!session || session.revokedAt) return;
+    const account = await accounts.get(session.accountId);
+    if (!account || !matchesKind(account, kind)) return;
     await sessions.update(session.id, { revokedAt: ctx.now() });
-    await auditAuth(ctx, kind, await accounts.get(session.accountId), 'auth.signedOut');
+    await auditAuth(ctx, kind, account, 'auth.signedOut');
   });
 }
 

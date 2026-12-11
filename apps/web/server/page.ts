@@ -64,3 +64,15 @@ export async function staffSignedIn(): Promise<boolean> {
   const token = (await cookies()).get(SESSION_COOKIE.staff)?.value;
   return (await sessionFromCookies(token, 'staff')) !== null;
 }
+
+export async function familySession() {
+  const token = (await cookies()).get(SESSION_COOKIE.family)?.value;
+  const p = await sessionFromCookies(token, 'family');
+  return p?.kind === 'family' ? p : null;
+}
+
+export async function familyPage(): Promise<ServiceContext> {
+  const p = await familySession();
+  if (!p) redirect('/family/sign-in');
+  return pageContext(p);
+}

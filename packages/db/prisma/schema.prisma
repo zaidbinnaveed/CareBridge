@@ -668,21 +668,22 @@ model Episode {
   updatedAt                DateTime        @updatedAt @db.Timestamptz(3)
   deletedAt                DateTime?       @db.Timestamptz(3)
 
-  household      Household       @relation(fields: [householdId], references: [id])
-  member         Member          @relation(fields: [memberId], references: [id])
-  coordinator    StaffUser?      @relation("EpisodeCoordinator", fields: [coordinatorId], references: [id])
-  lead           Lead?
-  quotes         Quote[]
-  rateSheets     RateSheet[]
-  agreements     Agreement[]
-  changeOrders   ChangeOrder[]
-  retainerWallet RetainerWallet?
-  payments       Payment[]
-  invoices       Invoice[]
-  nteCaps        NteCap[]
-  shifts         Shift[]
-  channel        EpisodeChannel?
-  tasks          Task[]
+  household           Household            @relation(fields: [householdId], references: [id])
+  member              Member               @relation(fields: [memberId], references: [id])
+  coordinator         StaffUser?           @relation("EpisodeCoordinator", fields: [coordinatorId], references: [id])
+  lead                Lead?
+  quotes              Quote[]
+  rateSheets          RateSheet[]
+  agreements          Agreement[]
+  changeOrders        ChangeOrder[]
+  retainerWallet      RetainerWallet?
+  payments            Payment[]
+  invoices            Invoice[]
+  nteCaps             NteCap[]
+  nteIncreaseRequests NteIncreaseRequest[]
+  shifts              Shift[]
+  channel             EpisodeChannel?
+  tasks               Task[]
 
   @@index([stage])
   @@index([coordinatorId])
@@ -912,6 +913,28 @@ model NteCap {
 // ---------------------------------------------------------------------------
 // Reconciliation
 // ---------------------------------------------------------------------------
+
+enum NteIncreaseStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  SUPERSEDED
+}
+
+model NteIncreaseRequest {
+  id               String            @id @default(uuid(7)) @db.Uuid
+  episodeId        String            @db.Uuid
+  weekStart        DateTime          @db.Date
+  previousCapCents Int
+  proposedCapCents Int
+  status           NteIncreaseStatus @default(PENDING)
+  createdAt        DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime          @updatedAt @db.Timestamptz(3)
+
+  episode Episode @relation(fields: [episodeId], references: [id])
+
+  @@index([episodeId, weekStart])
+}
 
 /// Mon-Sun period. Never auto-approved: approval needs a Clinical Exec (or delegated Ops Exec).
 model ReconciliationDraft {
@@ -1337,17 +1360,23 @@ model EpisodeChannel {
   messages ChannelMessage[]
 }
 
+enum ChannelAudience {
+  TEAM
+  FAMILY
+}
+
 /// Operational messages only. Exactly one author column is set (CHECK constraint).
 model ChannelMessage {
-  id                    String   @id @default(uuid(7)) @db.Uuid
-  channelId             String   @db.Uuid
-  authorStaffId         String?  @db.Uuid
-  authorPortalAccountId String?  @db.Uuid
+  id                    String          @id @default(uuid(7)) @db.Uuid
+  channelId             String          @db.Uuid
+  authorStaffId         String?         @db.Uuid
+  authorPortalAccountId String?         @db.Uuid
   body                  String
+  audience              ChannelAudience @default(TEAM)
   /// Soft warning raised when the body matched clinical keywords (never a silent block).
-  clinicalWarning       Boolean  @default(false)
+  clinicalWarning       Boolean         @default(false)
   clinicalWarningTerms  String[]
-  createdAt             DateTime @default(now()) @db.Timestamptz(3)
+  createdAt             DateTime        @default(now()) @db.Timestamptz(3)
 
   channel             EpisodeChannel @relation(fields: [channelId], references: [id])
   authorStaff         StaffUser?     @relation("ChannelMessageStaffAuthor", fields: [authorStaffId], references: [id])

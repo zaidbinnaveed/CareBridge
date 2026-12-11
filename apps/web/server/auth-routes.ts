@@ -22,6 +22,7 @@ export function authLimits(): AuthLimits {
 /** URL segment -> account kind: /api/auth/nurse/... and /api/auth/staff/... */
 export function accountKind(segment: string): AccountKind {
   if (segment === 'nurse') return 'portal';
+  if (segment === 'family') return 'family';
   if (segment === 'staff') return 'staff';
   throw new NotFoundError();
 }

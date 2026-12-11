@@ -11,7 +11,7 @@ import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { api } from '@/lib/api';
 
-export function ChannelComposer({ episodeId }: { episodeId: string }) {
+export function ChannelComposer({ episodeId, endpoint }: { episodeId: string; endpoint?: string }) {
   const router = useRouter();
   const ref = useRef<HTMLTextAreaElement>(null);
   const [busy, setBusy] = useState(false);
@@ -26,7 +26,9 @@ export function ChannelComposer({ episodeId }: { episodeId: string }) {
     if (!parsed.success) return setError('Write a message first (up to 2000 characters).');
     setBusy(true);
     setError(null);
-    const r = await api(`/api/nurse/channels/${episodeId}/messages`, { body: parsed.data });
+    const r = await api(endpoint ?? `/api/nurse/channels/${episodeId}/messages`, {
+      body: parsed.data,
+    });
     setBusy(false);
     if (r.ok) {
       if (ref.current) ref.current.value = '';

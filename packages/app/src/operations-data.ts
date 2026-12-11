@@ -9,6 +9,7 @@ import type {
   Lead,
   LedgerEntry,
   NteCap,
+  NteIncreaseRequest,
   Payment,
   Quote,
   QuoteVersion,
@@ -53,6 +54,7 @@ export interface OperationsRepository {
   ledger: AppendOnly<LedgerEntry>;
   payments: AppendOnly<Payment>;
   caps: OperationsTable<NteCap>;
+  capRequests: OperationsTable<NteIncreaseRequest>;
 }
 
 export const operationsSeedRates = {
