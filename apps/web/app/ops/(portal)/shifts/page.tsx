@@ -47,7 +47,7 @@ export default async function OpsShiftsPage({
       />
       <div className="space-y-6">
         {isCc && episodes ? (
-          <Card className="space-y-3">
+          <Card className="ops-banner space-y-3">
             <CardTitle>New shift</CardTitle>
             <ShiftCreateForm
               episodes={episodes

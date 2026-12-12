@@ -1,6 +1,7 @@
 ﻿import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { CareAuthShell } from '@/components/care-front';
+import { GoogleAuthLink } from '@/components/google-auth-link';
 import { SignInForm } from '@/components/sign-in-form';
 import { staffSignedIn } from '@/server/page';
 
@@ -17,6 +18,7 @@ export async function StaffSignIn({ portal }: { portal: StaffPortal }) {
           : 'Sign in to manage assignments, shifts, and exceptions.'}
       </p>
       <SignInForm kind="staff" home={`/${portal}`} />
+      <GoogleAuthLink portal={portal} />
     </CareAuthShell>
   );
 }

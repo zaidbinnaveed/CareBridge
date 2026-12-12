@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { can, type StaffActor } from '@carebridge/domain';
 import { ROLE } from '@/lib/labels';
-import { StaffNav } from './staff-nav';
+import Link from 'next/link';
+import { WorkspaceShell } from '@/components/workspace-shell';
 import { SignOutButton } from './sign-out-button';
 
 export type StaffPortal = 'admin' | 'ops';
@@ -48,39 +49,42 @@ export function StaffShell({
   actor: StaffActor;
   children: ReactNode;
 }) {
+  const links = STAFF_NAV[portal]
+    .filter(({ href }) => {
+      if (['/admin/dashboard', '/admin/reconciliation', '/admin/reports'].includes(href))
+        return can(actor, 'management.view', {});
+      if (href === '/admin/configuration') return can(actor, 'config.view', {});
+      if (href === '/admin/partners') return can(actor, 'partner.manage', {});
+      if (href === '/admin/staff') return can(actor, 'staff.manage', {});
+      if (href === '/admin/audit') return can(actor, 'auditLog.view', {});
+      if (href === '/ops/leads') return can(actor, 'lead.view', {});
+      if (href === '/ops/episodes')
+        return can(actor, 'quote.view', { coordinatorId: actor.staffUserId });
+      return true;
+    })
+    .map((item) => (item.href === '/admin' ? { ...item, also: ['/admin/nurses'] } : item));
   return (
-    <div className="min-h-dvh">
-      <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-3">
-          <div className="min-w-0">
-            <p className="text-lg font-bold">CareBridge · {PORTAL_NAME[portal]}</p>
-            <p className="text-sm text-muted">
-              {staffName} · {actor.roles.map((r) => ROLE[r] ?? r).join(', ')}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-1">
-            <ThemeToggle />
-            <SignOutButton portal={portal} />
-          </div>
+    <WorkspaceShell
+      portal={portal}
+      title={PORTAL_NAME[portal]}
+      accountName={staffName}
+      accountLabel={actor.roles.map((role) => ROLE[role] ?? role).join(' · ')}
+      links={links}
+      notices={
+        portal === 'ops' && can(actor, 'task.view', {}) ? (
+          <Link className="font-semibold text-primary underline" href="/ops">
+            Open operational tasks
+          </Link>
+        ) : undefined
+      }
+      controls={
+        <div className="mt-2 flex flex-wrap gap-1">
+          <ThemeToggle />
+          <SignOutButton portal={portal} />
         </div>
-        <StaffNav
-          links={STAFF_NAV[portal].filter(({ href }) => {
-            if (['/admin/dashboard', '/admin/reconciliation', '/admin/reports'].includes(href))
-              return can(actor, 'management.view', {});
-            if (href === '/admin/configuration') return can(actor, 'config.view', {});
-            if (href === '/admin/partners') return can(actor, 'partner.manage', {});
-            if (href === '/admin/staff') return can(actor, 'staff.manage', {});
-            if (href === '/admin/audit') return can(actor, 'auditLog.view', {});
-            if (href === '/ops/leads') return can(actor, 'lead.view', {});
-            if (href === '/ops/episodes')
-              return can(actor, 'quote.view', { coordinatorId: actor.staffUserId });
-            return true;
-          })}
-        />
-      </header>
-      <main id="main" className="mx-auto max-w-5xl px-4 py-6">
-        {children}
-      </main>
-    </div>
+      }
+    >
+      {children}
+    </WorkspaceShell>
   );
 }

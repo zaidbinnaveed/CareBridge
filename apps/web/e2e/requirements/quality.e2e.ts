@@ -1,6 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { totp } from '../support/totp';
-import { assignedShift, browserAs, newApplicant, newBenchNurse, open } from '../support/world';
+import {
+  E2E_PASSWORD,
+  assignedShift,
+  browserAs,
+  newApplicant,
+  newBenchNurse,
+  open,
+} from '../support/world';
 
 test('accessibility: a nurse signs in and enrols MFA using only the keyboard', async ({
   page,
@@ -22,7 +29,7 @@ test('accessibility: a nurse signs in and enrols MFA using only the keyboard', a
   expect(outline).not.toBe('none');
   await page.keyboard.type(nurse.email);
   await focusOn('password');
-  await page.keyboard.type('e2e passphrase long enough');
+  await page.keyboard.type(E2E_PASSWORD);
   await page.keyboard.press('Enter');
   const secret = (await page.getByTestId('mfa-secret').textContent())?.trim() as string;
   // The code field takes focus automatically.
@@ -89,7 +96,7 @@ test('PWA: the nurse portal is installable (manifest, icons, service worker)', a
   request,
 }) => {
   const manifest = await (await request.get('/manifest.webmanifest')).json();
-  expect(manifest).toMatchObject({ display: 'standalone', start_url: '/nurse', scope: '/nurse/' });
+  expect(manifest).toMatchObject({ display: 'standalone', start_url: '/nurse', scope: '/nurse' });
   const sizes = (manifest.icons as { sizes: string }[]).map((i) => i.sizes);
   expect(sizes).toEqual(expect.arrayContaining(['192x192', '512x512']));
   for (const icon of manifest.icons as { src: string }[]) {

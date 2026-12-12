@@ -16,7 +16,7 @@ export default async function FamilyPortalPage() {
         <ul className="grid gap-3 sm:grid-cols-2">
           {engagements.map((item) => (
             <li key={item.id}>
-              <Card className="space-y-2">
+              <Card className="family-engagement-card space-y-2">
                 <Link className="font-semibold underline" href={'/family/episodes/' + item.id}>
                   {item.name}
                 </Link>

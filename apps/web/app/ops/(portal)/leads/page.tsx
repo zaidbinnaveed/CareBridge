@@ -32,7 +32,7 @@ export default async function LeadsPage() {
         description="Track callbacks, screen enquiries, and assign new episodes."
       />
       {canWork && (
-        <Card className="mb-4 space-y-3">
+        <Card className="ops-banner mb-4 space-y-3">
           <h2 className="text-lg font-semibold">New enquiry</h2>
           <NewLeadForm />
         </Card>

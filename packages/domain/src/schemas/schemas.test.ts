@@ -68,18 +68,17 @@ describe('shared input schemas', () => {
     expect(updateMeSchema.safeParse({}).success).toBe(false);
   });
 
-  it('sign-up requires a 12+ character password', () => {
+  it('sign-up requires eight characters, an uppercase letter, a digit, and a special character', () => {
     const base = {
       legalName: 'Nina Nurse',
-      displayName: 'Nina',
       email: 'nina@nurse.test',
       phone: '+1 555 0199',
       roleTier: 'RN',
     };
-    expect(nurseSignUpSchema.safeParse({ ...base, password: 'short' }).success).toBe(false);
-    expect(nurseSignUpSchema.safeParse({ ...base, password: 'a-long-passphrase' }).success).toBe(
-      true,
-    );
+    for (const password of ['Nurse9!', 'nurses9!', 'Nursesx!', 'Nurses99']) {
+      expect(nurseSignUpSchema.safeParse({ ...base, password }).success).toBe(false);
+    }
+    expect(nurseSignUpSchema.safeParse({ ...base, password: 'Nurses9!' }).success).toBe(true);
   });
 
   it('timesheet minutes stay within one 16 h shift', () => {

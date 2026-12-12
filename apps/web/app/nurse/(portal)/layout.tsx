@@ -5,26 +5,60 @@ import type { ReactNode } from 'react';
 import { BottomNav } from '@/components/nurse/bottom-nav';
 import { SignOutButton } from '@/components/nurse/sign-out-button';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { WorkspaceShell, type WorkspaceLink } from '@/components/workspace-shell';
 import { nursePage } from '@/server/page';
 
-/** Signed-in nurse portal: header, Bench Hold / Inactive banner (N-2.4), bottom navigation. */
+const links: readonly WorkspaceLink[] = [
+  { href: '/nurse', label: 'Home', icon: 'home' },
+  { href: '/nurse/schedule', label: 'Schedule', icon: 'calendar', also: ['/nurse/shifts'] },
+  { href: '/nurse/timesheets', label: 'Timesheets', icon: 'tasks' },
+  { href: '/nurse/payments', label: 'Pay', icon: 'pay' },
+  { href: '/nurse/credentials', label: 'Credentials', icon: 'lock' },
+  { href: '/nurse/onboarding', label: 'Onboarding', icon: 'tasks' },
+  { href: '/nurse/channels', label: 'Team channels', icon: 'message' },
+  { href: '/nurse/profile', label: 'Profile and availability', icon: 'profile' },
+  { href: '/nurse/status', label: 'Account status', icon: 'pulse' },
+];
+
 export default async function NursePortalShell({ children }: { children: ReactNode }) {
   const ctx = await nursePage();
-  const me = await onboarding.getMe(ctx);
+  const [me, alerts] = await Promise.all([onboarding.getMe(ctx), onboarding.getAlerts(ctx)]);
   return (
-    <div className="mx-auto flex min-h-dvh max-w-2xl flex-col">
-      <header className="flex items-center justify-between gap-2 border-b border-border bg-surface px-4 py-2">
-        <Link href="/nurse" className="flex min-h-11 items-center font-semibold text-primary">
-          CareBridge
-        </Link>
-        <div className="flex items-center gap-1">
-          <span className="hidden text-sm text-muted sm:inline">{me.displayName}</span>
+    <WorkspaceShell
+      portal="nurse"
+      title="Nursing"
+      accountLabel="Nursing professional"
+      accountName={me.displayName}
+      links={links}
+      notices={
+        <>
+          <p className="font-semibold">Nurse alerts</p>
+          <p className="mt-1 text-sm text-muted">
+            {alerts.length === 0
+              ? 'Nothing needs your attention.'
+              : alerts.length +
+                (alerts.length === 1
+                  ? ' alert needs your attention.'
+                  : ' alerts need your attention.')}
+          </p>
+          {alerts.length > 0 && (
+            <Link
+              className="mt-2 inline-block text-sm font-semibold text-primary underline"
+              href="/nurse#alerts-heading"
+            >
+              View alerts
+            </Link>
+          )}
+        </>
+      }
+      controls={
+        <div className="mt-2 flex gap-1">
           <ThemeToggle />
           <SignOutButton />
         </div>
-      </header>
-      {me.hold ? (
-        <div className="px-4 pt-3">
+      }
+      banner={
+        me.hold ? (
           <Alert
             tone="warning"
             title={
@@ -36,12 +70,11 @@ export default async function NursePortalShell({ children }: { children: ReactNo
               What this means
             </Link>
           </Alert>
-        </div>
-      ) : null}
-      <main id="main" className="flex-1 px-4 pb-28 pt-4">
-        {children}
-      </main>
-      <BottomNav />
-    </div>
+        ) : undefined
+      }
+      mobileBar={<BottomNav />}
+    >
+      {children}
+    </WorkspaceShell>
   );
 }

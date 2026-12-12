@@ -1,42 +1,34 @@
-﻿import Image from 'next/image';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { ApplyLink } from './uiverse-actions';
+import { ArchitecturalGrid, BrandSymbol, ConnectionPaths, Wordmark } from './v3/brand';
 
-export function CareBridgeMark() {
-  return (
-    <Link href="/" className="care-wordmark" aria-label="CareBridge home">
-      <span className="care-mark" aria-hidden="true" />
-      CareBridge
-    </Link>
-  );
-}
-
-export function CarePhoto({
-  className = '',
-  priority = false,
-}: {
-  className?: string;
-  priority?: boolean;
-}) {
-  return (
-    <div className={`care-photo ${className}`}>
-      <Image
-        src="/images/home-nursing.webp"
-        alt="A home nurse walking alongside an older woman"
-        fill
-        preload={priority}
-        sizes="(max-width: 760px) 100vw, 58vw"
-      />
-    </div>
-  );
-}
-
-const AUTH_IDENTITY = {
-  nurse: { label: 'Nursing portal', title: 'Good care starts with you.' },
-  admin: { label: 'Management portal', title: 'Stay on top of care operations.' },
-  ops: { label: 'Operations portal', title: 'Keep each shift on track.' },
+const identities = {
+  nurse: [
+    'Nursing Professional',
+    'Your work, from readiness to payout.',
+    'Manage credentials, find assigned shifts and follow your timesheets.',
+  ],
+  admin: [
+    'Administration & Management',
+    'Oversight for home care operations.',
+    'Review approvals, reconciliation and reports.',
+  ],
+  ops: [
+    'Operations',
+    'Coordinate the work behind each visit.',
+    'Manage intake, staffing and operational handoffs.',
+  ],
+  family: [
+    'Patient & Family',
+    'See what’s happening with care at home.',
+    'Review your household’s schedule, agreements and updates.',
+  ],
+  partner: [
+    'Referral Partner',
+    'Follow each referral from one place.',
+    'Send referrals and check their milestones.',
+  ],
 } as const;
 
 export function CareAuthShell({
@@ -45,61 +37,51 @@ export function CareAuthShell({
   mode = 'sign-in',
 }: {
   children: ReactNode;
-  portal?: keyof typeof AUTH_IDENTITY;
+  portal?: keyof typeof identities;
   mode?: 'sign-in' | 'sign-up' | 'verify';
 }) {
-  const { label, title } = AUTH_IDENTITY[portal];
-  const nurse = portal === 'nurse';
+  const [label, heading, description] = identities[portal];
+  const staff = portal === 'admin' || portal === 'ops';
   return (
-    <div className={`care-auth care-auth--${portal} care-auth--${mode}`}>
-      <header className="care-nav">
-        <CareBridgeMark />
-        <div className="care-nav-actions">
-          {mode === 'sign-in' ? (
-            <Link className="care-text-link" href={nurse ? '/admin/sign-in' : '/nurse/sign-in'}>
-              {nurse ? 'Staff sign-in' : 'Nurse sign-in'}
-            </Link>
-          ) : (
-            <Link className="care-text-link" href={`/${portal}/sign-in`}>
-              Sign in
-            </Link>
-          )}
-          <ThemeToggle />
-        </div>
-      </header>
-      <main id="main" className="care-auth-layout">
-        <div className="care-auth-photo" aria-hidden="true">
-          {nurse ? (
-            <CarePhoto />
-          ) : (
-            <div className="care-staff-art">
+    <div className="v3-auth" data-mode={mode} data-portal={portal}>
+      <aside className="v3-auth-art">
+        <ArchitecturalGrid />
+        <ConnectionPaths />
+        <div className="v3-auth-story">
+          <div className="v3-auth-brand">
+            <BrandSymbol />
+            <p className="v3-eyebrow">
               <i />
-              <i />
-              <i />
-            </div>
-          )}
-          <div className="care-auth-caption">
-            <p className="care-auth-caption-label">{label}</p>
-            <p>{title}</p>
+              {label}
+            </p>
           </div>
+          <p className="v3-auth-display">{heading}</p>
+          <p>{description}</p>
         </div>
-        <div className="care-auth-panel">
-          <p className="care-kicker">{label}</p>
+      </aside>
+      <div className="v3-auth-body">
+        <header>
+          <Wordmark />
+          <ThemeToggle />
+        </header>
+        <main id="main" className="v3-auth-panel">
+          <p className="v3-eyebrow">
+            <i />
+            {label}
+          </p>
           {children}
-          {mode === 'sign-in' ? (
-            <div className="care-auth-invite">
-              <p>{nurse ? 'New to CareBridge?' : 'Joining the CareBridge team?'}</p>
-              {nurse ? (
-                <ApplyLink>Sign up as a nurse</ApplyLink>
-              ) : (
-                <Link className="care-text-link" href={`/${portal}/sign-up`}>
-                  How to get staff access
-                </Link>
-              )}
-            </div>
-          ) : null}
-        </div>
-      </main>
+          <div className="v3-auth-links">
+            {mode === 'sign-in' && portal === 'nurse' && (
+              <Link href="/nurse/sign-up">Sign up as a nurse</Link>
+            )}
+            {mode === 'sign-in' && staff && (
+              <Link href={`/${portal}/sign-up`}>How to get staff access</Link>
+            )}
+            {mode !== 'sign-in' && <Link href={`/${portal}/sign-in`}>Sign in</Link>}
+            <Link href="/#portals">Find another portal</Link>
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

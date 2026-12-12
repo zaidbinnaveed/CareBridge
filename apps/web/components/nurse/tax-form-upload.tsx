@@ -3,6 +3,7 @@ import { taxFormUploadSchema } from '@carebridge/domain/schemas';
 import { Alert, Button, Field, Input } from '@carebridge/ui';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
+import { DocumentPanel } from '@/components/v3/operations-components';
 import { api } from '@/lib/api';
 
 /** N-2.5: submit the tax-form package (one file at a time). */
@@ -39,14 +40,18 @@ export function TaxFormUpload() {
   return (
     <form onSubmit={submit} className="mt-3 space-y-3" noValidate aria-label="Submit tax forms">
       {status ? <Alert tone={status.tone}>{status.text}</Alert> : null}
-      <Field id="tax-file" label="Tax form file">
-        <Input
-          id="tax-file"
-          name="file"
-          type="file"
-          accept="application/pdf,image/jpeg,image/png"
-        />
-      </Field>
+      <DocumentPanel dragging={false} busy={busy}>
+        <Field id="tax-file" label="Tax form file" hint="PDF, JPG or PNG, up to 10 MB.">
+          <Input
+            id="tax-file"
+            name="file"
+            type="file"
+            hasHint
+            disabled={busy}
+            accept="application/pdf,image/jpeg,image/png"
+          />
+        </Field>
+      </DocumentPanel>
       <Button type="submit" busy={busy}>
         Submit tax form
       </Button>

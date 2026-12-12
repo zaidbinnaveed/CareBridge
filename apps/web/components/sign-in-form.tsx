@@ -12,18 +12,23 @@ import { useState, type FormEvent } from 'react';
 import { FlowSubmit } from '@/components/uiverse-actions';
 import { api, type ApiError } from '@/lib/api';
 
-type Step = 'password' | 'enrol' | 'code';
+type Step = 'password' | 'setup' | 'enrol' | 'code';
 
 export function SignInForm({
   kind,
   home,
+  googleStep,
 }: {
   kind: 'nurse' | 'staff' | 'family' | 'partner';
   home: string;
+  googleStep?: 'MFA_ENROL' | 'MFA_VERIFY';
 }) {
   const router = useRouter();
-  const [step, setStep] = useState<Step>('password');
+  const [step, setStep] = useState<Step>(
+    googleStep === 'MFA_ENROL' ? 'setup' : googleStep === 'MFA_VERIFY' ? 'code' : 'password',
+  );
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const [enrolment, setEnrolment] = useState<{ secret: string; otpauthUri: string } | null>(null);
 
@@ -48,17 +53,23 @@ export function SignInForm({
       return;
     }
     if (r.data.next === 'MFA_ENROL') {
-      const e2 = await api<{ secret: string; otpauthUri: string }>(`/api/auth/${kind}/mfa/enrol`, {
-        method: 'POST',
-      });
-      setBusy(false);
-      if (!e2.ok) return setError(e2.error);
-      setEnrolment(e2.data);
-      setStep('enrol');
+      await startEnrolment();
     } else {
       setBusy(false);
       setStep('code');
     }
+  }
+
+  async function startEnrolment() {
+    setBusy(true);
+    setError(null);
+    const e2 = await api<{ secret: string; otpauthUri: string }>(`/api/auth/${kind}/mfa/enrol`, {
+      method: 'POST',
+    });
+    setBusy(false);
+    if (!e2.ok) return setError(e2.error);
+    setEnrolment(e2.data);
+    setStep('enrol');
   }
 
   async function submitCode(e: FormEvent<HTMLFormElement>) {
@@ -75,7 +86,10 @@ export function SignInForm({
     setBusy(false);
     if (!r.ok) {
       setError(r.error);
-      if (r.error.code === 'SESSION_EXPIRED') setStep('password');
+      if (r.error.code === 'SESSION_EXPIRED') {
+        if (googleStep) router.replace(home + '/sign-in');
+        else setStep('password');
+      }
       return;
     }
     router.replace(home);
@@ -90,23 +104,38 @@ export function SignInForm({
         </Alert>
       ) : null}
 
+      {step === 'setup' && (
+        <button className="btn btn-primary" type="button" disabled={busy} onClick={startEnrolment}>
+          Set up authenticator
+        </button>
+      )}
       {step === 'password' ? (
         <form key="password-step" onSubmit={submitPassword} className="space-y-4" noValidate>
           <Field id="email" label="Email">
             <Input id="email" name="email" type="email" autoComplete="username" required />
           </Field>
           <Field id="password" label="Password">
-            <Input
-              id="password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-            />
+            <div className="care-password">
+              <Input
+                id="password"
+                name="password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                required
+              />
+              <button
+                type="button"
+                className="care-password-toggle"
+                onClick={() => setShowPassword((value) => !value)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? 'Hide' : 'Show'}
+              </button>
+            </div>
           </Field>
           <FlowSubmit busy={busy}>Continue</FlowSubmit>
         </form>
-      ) : (
+      ) : step !== 'setup' ? (
         <form key="code-step" onSubmit={submitCode} className="space-y-4" noValidate>
           {step === 'enrol' && enrolment ? (
             <Alert tone="info" title="Set up two-step sign-in">
@@ -148,7 +177,7 @@ export function SignInForm({
           ) : null}
           <FlowSubmit busy={busy}>Sign in</FlowSubmit>
         </form>
-      )}
+      ) : null}
     </div>
   );
 }

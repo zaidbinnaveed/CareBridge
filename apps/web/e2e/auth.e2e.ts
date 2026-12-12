@@ -39,11 +39,10 @@ test('N-1.1 acceptance 1: a new applicant signs up, verifies the email and enrol
   request,
 }) => {
   const email = `applicant.${Date.now()}@nurse.test`;
-  const password = 'a long e2e passphrase';
+  const password = E2E_PASSWORD;
   const signUp = await request.post('/api/auth/sign-up', {
     data: {
       legalName: 'Eve Applicant',
-      displayName: 'Eve',
       email,
       phone: '+1 555 0142',
       roleTier: 'RN',
@@ -71,7 +70,7 @@ test('N-1.1 acceptance 1: a new applicant signs up, verifies the email and enrol
     ).status(),
   ).toBe(200);
   expect(await (await request.get('/api/nurse/me')).json()).toMatchObject({
-    displayName: 'Eve',
+    displayName: 'Eve Applicant',
     stage: 'APPLIED',
   });
 });

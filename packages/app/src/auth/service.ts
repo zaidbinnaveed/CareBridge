@@ -19,7 +19,7 @@
  * Tokens are random 256-bit values; only their SHA-256 is stored.
  */
 import { CREDENTIAL_TYPES, type NurseRoleTier, type SystemSettings } from '@carebridge/domain';
-import type { NurseSignUpInput } from '@carebridge/domain/schemas';
+import type { GoogleNurseSignUpInput, NurseSignUpInput } from '@carebridge/domain/schemas';
 import { activePartnerMembership } from '../operations-data.ts';
 import { auditAccount, redact } from '../audit.ts';
 import {
@@ -33,6 +33,7 @@ import {
 } from '../context.ts';
 import {
   AppError,
+  ConflictError,
   BlockedError,
   NotFoundError,
   TooManyRequestsError,
@@ -748,70 +749,160 @@ export async function nurseSignUp(
       );
       return { ok: true };
     }
-    const now = ctx.now();
-    const account = await ctx.repos.portalAccounts.insert({
-      type: 'NURSE',
-      email: input.email,
-      emailVerifiedAt: null,
-      pendingEmail: null,
-      phone: input.phone,
-      status: 'INVITED',
-      passwordHash,
-      mfaSecretEnc: null,
-      mfaEnabledAt: null,
-      mfaLastStep: null,
-      failedLoginCount: 0,
-      lockedUntil: null,
-      lastLoginAt: null,
-      emailConsent: input.emailConsent ?? false,
-      emailConsentAt: input.emailConsent ? now : null,
-      smsConsent: input.smsConsent ?? false,
-      smsConsentAt: input.smsConsent ? now : null,
-      deletedAt: null,
-    });
-    const nurse = await ctx.repos.nurses.insert({
-      portalAccountId: account.id,
-      legalName: input.legalName,
-      displayName: input.displayName,
-      roleTier: input.roleTier as NurseRoleTier,
-      stage: 'APPLIED',
-      stageChangedAt: now,
-      zoneId: null,
-      languages: [],
-      specialties: [],
-      availability: [],
-      hourlyRateCents: null,
-      taxFormsComplete: false,
-      taxFormsCompletedAt: null,
-      benchHoldReason: null,
-      benchHoldSource: null,
-      benchHoldStartedAt: null,
-      benchHoldLiftReason: null,
-      benchHoldLiftRequires: [],
-      reactivatedAt: null,
-      deletedAt: null,
-    });
-    for (const type of CREDENTIAL_TYPES) {
-      await ctx.repos.credentials.insert({
-        nurseId: nurse.id,
-        type,
-        status: 'MISSING',
-        issuedOn: null,
-        expiresOn: null,
-        verifiedById: null,
-        verifiedAt: null,
-        rejectionReason: null,
-      });
-    }
-    await auditAccount(ctx, account.id, {
-      action: 'auth.signUp',
-      entityType: 'NurseProfile',
-      entityId: nurse.id,
-      after: { stage: 'APPLIED', roleTier: input.roleTier, emailConsent: account.emailConsent },
-    });
+    const account = await createNurseAccount(ctx, input, passwordHash, null);
     await requestEmailVerification(ctx, account.id, input.email);
     return { ok: true };
   });
+}
+
+export interface GoogleIdentity {
+  readonly email: string;
+  readonly subject: string;
+}
+
+async function createNurseAccount(
+  ctx: ServiceContext,
+  input: GoogleNurseSignUpInput & { email: string },
+  passwordHash: string | null,
+  googleSubject: string | null,
+) {
+  const now = ctx.now();
+  const account = await ctx.repos.portalAccounts.insert({
+    type: 'NURSE',
+    email: input.email,
+    emailVerifiedAt: googleSubject ? now : null,
+    googleSubject,
+    pendingEmail: null,
+    phone: input.phone,
+    status: googleSubject ? 'ACTIVE' : 'INVITED',
+    passwordHash,
+    mfaSecretEnc: null,
+    mfaEnabledAt: null,
+    mfaLastStep: null,
+    failedLoginCount: 0,
+    lockedUntil: null,
+    lastLoginAt: null,
+    emailConsent: input.emailConsent ?? false,
+    emailConsentAt: input.emailConsent ? now : null,
+    smsConsent: input.smsConsent ?? false,
+    smsConsentAt: input.smsConsent ? now : null,
+    deletedAt: null,
+  });
+  const nurse = await ctx.repos.nurses.insert({
+    portalAccountId: account.id,
+    legalName: input.legalName,
+    displayName: input.legalName,
+    roleTier: input.roleTier as NurseRoleTier,
+    stage: 'APPLIED',
+    stageChangedAt: now,
+    zoneId: null,
+    languages: [],
+    specialties: [],
+    availability: [],
+    hourlyRateCents: null,
+    taxFormsComplete: false,
+    taxFormsCompletedAt: null,
+    benchHoldReason: null,
+    benchHoldSource: null,
+    benchHoldStartedAt: null,
+    benchHoldLiftReason: null,
+    benchHoldLiftRequires: [],
+    reactivatedAt: null,
+    deletedAt: null,
+  });
+  for (const type of CREDENTIAL_TYPES) {
+    await ctx.repos.credentials.insert({
+      nurseId: nurse.id,
+      type,
+      status: 'MISSING',
+      issuedOn: null,
+      expiresOn: null,
+      verifiedById: null,
+      verifiedAt: null,
+      rejectionReason: null,
+    });
+  }
+  await auditAccount(ctx, account.id, {
+    action: 'auth.signUp',
+    entityType: 'NurseProfile',
+    entityId: nurse.id,
+    after: { stage: 'APPLIED', roleTier: input.roleTier, emailConsent: account.emailConsent },
+  });
+  return account;
+}
+
+export async function googleNurseSignUp(
+  ctx: ServiceContext,
+  identity: GoogleIdentity,
+  input: GoogleNurseSignUpInput,
+  limits: AuthLimits,
+) {
+  throttle(ctx, limits, identity.email);
+  return ctx.repos.transaction(async () => {
+    const accounts = ctx.repos.portalAccounts;
+    if (
+      (await accounts.findByGoogleSubject(identity.subject)) ||
+      (await accounts.findByEmail(identity.email)) ||
+      (await accounts.findByPendingEmail(identity.email))
+    )
+      throw new ConflictError('An account already exists. Sign in with your existing account.');
+    const account = await createNurseAccount(
+      ctx,
+      { ...input, email: identity.email },
+      null,
+      identity.subject,
+    );
+    return googlePending(ctx, 'portal', account);
+  });
+}
+
+async function googlePending(ctx: ServiceContext, kind: AccountKind, account: Account) {
+  const session = await newSession(ctx, kind, account.id, false, await loadSettings(ctx.repos));
+  await auditAuth(ctx, kind, account, 'auth.google.accepted');
+  return {
+    ...session,
+    next: account.mfaEnabledAt ? ('MFA_VERIFY' as const) : ('MFA_ENROL' as const),
+  };
+}
+
+export async function googleSignIn(
+  ctx: ServiceContext,
+  kind: AccountKind,
+  identity: GoogleIdentity,
+  limits: AuthLimits,
+) {
+  throttle(ctx, limits, identity.email);
+  return ctx.repos
+    .transaction(async () => {
+      const linked =
+        kind === 'portal'
+          ? await ctx.repos.portalAccounts.findByGoogleSubject(identity.subject)
+          : null;
+      const account = linked ?? (await repos(ctx, kind).accounts.findByEmail(identity.email));
+      if (
+        !account ||
+        !matchesKind(account, kind) ||
+        account.deletedAt ||
+        account.status !== 'ACTIVE' ||
+        isLocked(account, ctx.now()) ||
+        ('emailVerifiedAt' in account && !account.emailVerifiedAt) ||
+        ('type' in account &&
+          account.googleSubject &&
+          account.googleSubject !== identity.subject) ||
+        (!linked && !account.mfaEnabledAt) ||
+        (kind === 'partner' && !(await activePartnerMembership(ctx.repos.operations, account.id)))
+      ) {
+        await auditAuth(ctx, kind, null, 'auth.google.refused');
+        return fail(
+          new UnauthorizedError(
+            'Use your existing CareBridge sign-in and set up your authenticator first.',
+            'GOOGLE_ACCOUNT_UNAVAILABLE',
+          ),
+        );
+      }
+      return done(await googlePending(ctx, kind, account));
+    })
+    .then(unwrap);
 }
 
 /**

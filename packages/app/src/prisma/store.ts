@@ -137,6 +137,7 @@ const K = {
     ...TIMESTAMPS,
   ],
   portalAccount: [
+    'googleSubject',
     'id',
     'type',
     'email',
@@ -866,6 +867,7 @@ function createPrismaRepositories(s: PrismaStore): Repositories {
       update: t.portalAccounts.update,
       get: t.portalAccounts.get,
       findByEmail: (email) => t.portalAccounts.first({ email: lowerEq(email) }),
+      findByGoogleSubject: (googleSubject) => t.portalAccounts.first({ googleSubject }),
       findByPendingEmail: (email) => t.portalAccounts.first({ pendingEmail: lowerEq(email) }),
     },
     staffSessions: sessions(t.staffSessions),

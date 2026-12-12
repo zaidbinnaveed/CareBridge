@@ -178,9 +178,4 @@ Before deploying the account flows, configure a production transactional email s
 verified CareBridge sending domain, with SPF, DKIM and DMARC. Connect it to the existing mail
 adapter and verify that signup and email-change confirmations arrive on the public domain.
 
-For Google sign-in, configure a Google Cloud OAuth web client and consent screen for the
-deployment domain. Register the exact HTTPS callback URL after the Google sign-in route is
-implemented. Store credentials in the deployment secret store. Link Google accounts by
-verified identity without creating staff roles through public signup, and preserve CareBridge's
-role and MFA controls. Google sign-in credentials and transactional-email credentials are
-separate. See the [Google OpenID Connect setup guide](https://developers.google.com/identity/openid-connect/openid-connect).
+Google sign-in support was added after Phase 1. Configure a Google Cloud OAuth web client, consent screen, and the exact callback URL on the deployment domain. Store credentials in the deployment secret store. The Google OAuth and transactional email settings serve different workflows. See the [Google setup steps](../README.md#sign-in-with-google).

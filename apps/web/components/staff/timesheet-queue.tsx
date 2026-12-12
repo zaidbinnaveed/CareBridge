@@ -6,6 +6,7 @@
 import { timesheets, type ServiceContext } from '@carebridge/app';
 import type { ApprovalStep, RoleKey } from '@carebridge/domain';
 import { Badge, Card, EmptyState, Stat } from '@carebridge/ui';
+import { WorkflowStep, WorkflowTimeline } from '@/components/v3/operations-components';
 import { formatDateTime, formatMinutes } from '@/lib/format';
 import { APPROVAL_STEP, TIMESHEET_STATUS, labelOf } from '@/lib/labels';
 import { NoAccess, readOrForbidden, staffSettings } from './access';
@@ -79,12 +80,17 @@ export async function TimesheetQueue({ ctx }: { ctx: ServiceContext }) {
                 />
               </dl>
               {t.requiredSteps.length > 0 ? (
-                <p className="text-sm text-muted">
-                  Steps:{' '}
-                  {t.requiredSteps
-                    .map((x) => `${APPROVAL_STEP[x]}${t.approvedSteps.includes(x) ? ' ✓' : ''}`)
-                    .join(' → ')}
-                </p>
+                <WorkflowTimeline label="Required approvals">
+                  {t.requiredSteps.map((step, index) => {
+                    const complete = t.approvedSteps.includes(step);
+                    return (
+                      <WorkflowStep key={step} completed={complete} marker={index + 1}>
+                        <p className="font-semibold">{APPROVAL_STEP[step]}</p>
+                        <p className="text-sm text-muted">{complete ? 'Approved' : 'Pending'}</p>
+                      </WorkflowStep>
+                    );
+                  })}
+                </WorkflowTimeline>
               ) : null}
               {t.approvals.length > 0 ? (
                 <details>

@@ -97,12 +97,12 @@ export async function newApplicant(
   opts: { tier?: 'RN' | 'LPN' | 'CNA'; emailConsent?: boolean } = {},
 ): Promise<TestNurse> {
   const anon = await pwRequest.newContext({ baseURL: baseURL(info) });
-  const displayName = unique('N');
-  const email = `${displayName.toLowerCase()}@nurse.test`;
+  const idPrefix = unique('N');
+  const legalName = `${idPrefix} Tester`;
+  const email = `${idPrefix.toLowerCase()}@nurse.test`;
   const r = await anon.post('/api/auth/sign-up', {
     data: {
-      legalName: `${displayName} Tester`,
-      displayName,
+      legalName,
       email,
       phone: '+1 555 0150',
       roleTier: opts.tier ?? 'RN',
@@ -119,11 +119,12 @@ export async function newApplicant(
   await anon.dispose();
   const api = await apiAs(info, 'nurse', email);
   const me = await (await api.get('/api/nurse/me')).json();
-  return { id: me.id, email, displayName, api };
+  expect(me.displayName).toBe(legalName);
+  return { id: me.id, email, displayName: legalName, api };
 }
 
 /** The password every e2e applicant signs up with. */
-export const E2E_PASSWORD = 'e2e passphrase long enough';
+export const E2E_PASSWORD = 'E2e passphrase long enough!';
 
 /**
  * Enrols an authenticator for a nurse created through the test session hook

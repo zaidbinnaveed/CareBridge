@@ -38,7 +38,7 @@ export default async function StatusPage() {
             {me.hold.reason ? <p className="mt-1">Reason: {me.hold.reason}</p> : null}
           </Alert>
           {me.hold.stage === 'BENCH_HOLD' ? (
-            <Card aria-labelledby="next-steps">
+            <Card className="status-guidance" aria-labelledby="next-steps">
               <h2 id="next-steps" className="text-lg font-semibold">
                 What happens next
               </h2>

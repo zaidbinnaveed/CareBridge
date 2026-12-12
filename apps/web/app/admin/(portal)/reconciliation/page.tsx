@@ -19,7 +19,7 @@ export default async function ReconciliationPage() {
         description="Review the Monday to Sunday care week before posting invoices and retainer drawdowns."
       />
       {prepare && (
-        <Card className="mb-4">
+        <Card className="finance-card mb-4">
           <PrepareWeek date={await management.previousPeriod(ctx)} />
         </Card>
       )}

@@ -1,74 +1,106 @@
 @import 'tailwindcss';
-/* Shared components live in packages/ui; Tailwind must scan them too. */
 @source '../../../packages/ui/src';
 
-/*
- * Design tokens. Light by default; dark follows the system unless the user
- * picked a theme (data-theme on <html>). Contrast: body text and controls
- * meet WCAG AA in both themes.
- */
+@font-face {
+  font-family: Manrope;
+  src: url('/fonts/Manrope-Variable.ttf') format('truetype');
+  font-weight: 400 800;
+  font-display: swap;
+}
 :root {
   color-scheme: light;
-  --bg: #f6f5ee;
-  --surface: #fffdf7;
-  --surface-2: #e8ede3;
-  --fg: #202d24;
-  --muted: #4b5a4e;
-  --border: #c8d0c5;
-  --primary: #254b38;
-  --primary-fg: #fffdf7;
-  --primary-soft: #e1ebe0;
-  --success: #116b3a;
-  --success-soft: #e3f5ea;
-  --warning: #8a4b00;
-  --warning-soft: #fff2db;
-  --danger: #b42318;
-  --danger-soft: #fdecea;
-  --ring: #3a7655;
+  --midnight: #11152f;
+  --indigo: #21165b;
+  --electric: #4037cd;
+  --digital: #5276f5;
+  --cyan: #31d8e9;
+  --lavender: #c6c4ff;
+  --peach: #ffd0b8;
+  --rose: #e0b5cf;
+  --violet: #ada5e1;
+  --bg: #f6f7fc;
+  --surface: #fff;
+  --surface-2: #eef0f9;
+  --fg: #171a31;
+  --muted: #596177;
+  --border: #dfe3ed;
+  --primary: #4037cd;
+  --primary-fg: #fff;
+  --primary-soft: #ebeaff;
+  --success: #096047;
+  --success-soft: #dcf5e9;
+  --warning: #83500b;
+  --warning-soft: #fff0d4;
+  --danger: #a3223b;
+  --danger-soft: #ffe7ed;
+  --ring: #5549dc;
+  --disabled: #6b7285;
+  --selected: var(--primary-soft);
+  --pending: var(--warning-soft);
+  --approved: var(--success-soft);
+  --rejected: var(--danger-soft);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-control: 7px;
+  --radius-card: 12px;
+  --control-time: 165ms;
+  --dialog-time: 270ms;
+  --ease-out: cubic-bezier(0.19, 0.76, 0.27, 0.99);
+  --display-font: Manrope, system-ui, sans-serif;
+  --shadow-card: 0 2px 4px #17172f08;
+  --shadow-float: 0 9px 28px #19143425;
 }
-
+@custom-variant cb-dark {
+  &:where([data-theme='dark'] *) {
+    @slot;
+  }
+}
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --bg: #141b16;
-    --surface: #1c271f;
-    --surface-2: #27362d;
-    --fg: #edf1e8;
-    --muted: #b2bcaf;
-    --border: #4a5b4c;
-    --primary: #a5d1ad;
-    --primary-fg: #141b16;
-    --primary-soft: #2c4837;
-    --success: #4ac26b;
-    --success-soft: #11291b;
-    --warning: #e3b341;
-    --warning-soft: #2e2410;
-    --danger: #ff7b72;
-    --danger-soft: #3a1513;
-    --ring: #b8e4bf;
+    --bg: #11152a;
+    --surface: #1a1f37;
+    --surface-2: #242a46;
+    --fg: #f2f2ff;
+    --muted: #b7bfd8;
+    --border: #434b69;
+    --primary: #c3bbff;
+    --primary-fg: #19143a;
+    --primary-soft: #30295c;
+    --ring: #a8a0ff;
+    --disabled: #a5acc5;
+    --success: #88e8ba;
+    --success-soft: #1c3c35;
+    --warning: #ffd182;
+    --warning-soft: #422e22;
+    --danger: #ff9caa;
+    --danger-soft: #442539;
   }
 }
-
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #141b16;
-  --surface: #1c271f;
-  --surface-2: #27362d;
-  --fg: #edf1e8;
-  --muted: #b2bcaf;
-  --border: #4a5b4c;
-  --primary: #a5d1ad;
-  --primary-fg: #141b16;
-  --primary-soft: #2c4837;
-  --success: #4ac26b;
-  --success-soft: #11291b;
-  --warning: #e3b341;
-  --warning-soft: #2e2410;
-  --danger: #ff7b72;
-  --danger-soft: #3a1513;
-  --ring: #b8e4bf;
+  --bg: #11152a;
+  --surface: #1a1f37;
+  --surface-2: #242a46;
+  --fg: #f2f2ff;
+  --muted: #b7bfd8;
+  --border: #434b69;
+  --primary: #c3bbff;
+  --primary-fg: #19143a;
+  --primary-soft: #30295c;
+  --ring: #a8a0ff;
+  --disabled: #a5acc5;
+  --success: #88e8ba;
+  --success-soft: #1c3c35;
+  --warning: #ffd182;
+  --warning-soft: #422e22;
+  --danger: #ff9caa;
+  --danger-soft: #442539;
 }
-
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -86,31 +118,89 @@
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-ring: var(--ring);
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: Manrope, system-ui, sans-serif;
 }
-
 html,
 body {
   background: var(--bg);
   color: var(--fg);
 }
-
 body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
 }
-
 :focus-visible {
-  outline: 3px solid var(--ring);
-  outline-offset: 2px;
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
 }
-
+.v3-home {
+  --ring: #7668f7;
+  color-scheme: light;
+}
+[hidden] {
+  display: none !important;
+}
+@keyframes v3-enter {
+  from {
+    opacity: 0.35;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes v3-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes v3-drawer {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes v3-image {
+  from {
+    clip-path: inset(0 16% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes v3-signal {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes v3-atmosphere {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.055) translateX(-1%);
+  }
+}
+@keyframes v3-pulse {
+  50% {
+    opacity: 0.56;
+  }
+}
+html[data-motion='paused'] *,
+html[data-motion='paused'] *::before,
+html[data-motion='paused'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

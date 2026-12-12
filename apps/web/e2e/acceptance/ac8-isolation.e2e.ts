@@ -35,7 +35,7 @@ test('AC-8 a nurse cannot read another nurse’s profile, shifts, timesheets or 
   const secrets = [
     a.id,
     a.email,
-    `${a.displayName} Tester`,
+    a.displayName,
     done.id,
     current.id,
     timesheet.id,

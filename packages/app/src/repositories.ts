@@ -69,6 +69,7 @@ export interface StaffUserRepository extends Writable<StaffUserRow> {
 export interface PortalAccountRepository extends Writable<PortalAccountRow> {
   get(id: string): Promise<PortalAccountRow | null>;
   findByEmail(email: string): Promise<PortalAccountRow | null>;
+  findByGoogleSubject(subject: string): Promise<PortalAccountRow | null>;
   findByPendingEmail(email: string): Promise<PortalAccountRow | null>;
 }
 

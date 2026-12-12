@@ -12,9 +12,9 @@ export const metadata = { title: 'Schedule | CareBridge Nurse' };
 export default async function SchedulePage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; month?: string }>;
+  searchParams: Promise<{ view?: string; month?: string; range?: string }>;
 }) {
-  const { view, month } = await searchParams;
+  const { view, month, range } = await searchParams;
   const ctx = await nursePage();
   const all = await shifts.listMyShifts(ctx, 'all');
   const nowMs = ctx.now().getTime();
@@ -25,7 +25,7 @@ export default async function SchedulePage({
   const calendar = view === 'calendar';
   const tz = all[0]?.timeZone ?? 'UTC';
   const today = localDateOf(ctx.now(), tz);
-  const shown = /^\d{4}-\d{2}$/.test(month ?? '') ? (month as string) : today.slice(0, 7);
+  const shown = /^\d{4}-(0[1-9]|1[0-2])$/.test(month ?? '') ? (month as string) : today.slice(0, 7);
 
   const tab = (active: boolean) =>
     cn(
@@ -36,7 +36,7 @@ export default async function SchedulePage({
   return (
     <div className="space-y-4">
       <PageHeader title="Schedule" />
-      <nav aria-label="Schedule view" className="flex gap-2">
+      <nav aria-label="Schedule view" className="workspace-segments flex gap-2">
         <Link
           href="/nurse/schedule"
           className={tab(!calendar)}
@@ -53,33 +53,61 @@ export default async function SchedulePage({
         </Link>
       </nav>
 
+      {!calendar && (
+        <nav aria-label="Shift history filter" className="flex flex-wrap gap-2">
+          {(
+            [
+              ['all', 'All shifts'],
+              ['upcoming', 'Upcoming shifts'],
+              ['past', 'Past shifts'],
+            ] as const
+          ).map(([key, label]) => (
+            <Link
+              key={key}
+              className="btn"
+              href={key === 'all' ? '/nurse/schedule' : '/nurse/schedule?range=' + key}
+              aria-current={
+                key === (range === 'upcoming' || range === 'past' ? range : 'all')
+                  ? 'page'
+                  : undefined
+              }
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+      )}
       {calendar ? (
-        <Calendar month={shown} today={today} shifts={all} tz={tz} />
+        <Calendar key={shown} month={shown} today={today} shifts={all} tz={tz} />
       ) : (
-        <>
-          <section aria-labelledby="upcoming-heading" className="space-y-2">
-            <h2 id="upcoming-heading" className="text-lg font-semibold">
-              Upcoming
-            </h2>
-            {upcoming.length === 0 ? <EmptyState title="No upcoming shifts" /> : null}
-            <ul className="space-y-2">
-              {upcoming.map((s) => (
-                <ShiftCard key={s.id} shift={s} />
-              ))}
-            </ul>
-          </section>
-          <section aria-labelledby="past-heading" className="space-y-2">
-            <h2 id="past-heading" className="text-lg font-semibold">
-              Past
-            </h2>
-            {past.length === 0 ? <p className="text-muted">No past shifts yet.</p> : null}
-            <ul className="space-y-2">
-              {past.map((s) => (
-                <ShiftCard key={s.id} shift={s} />
-              ))}
-            </ul>
-          </section>
-        </>
+        <div className="schedule-transition space-y-4" key={range ?? 'all'}>
+          {range !== 'past' && (
+            <section aria-labelledby="upcoming-heading" className="space-y-2">
+              <h2 id="upcoming-heading" className="text-lg font-semibold">
+                Upcoming
+              </h2>
+              {upcoming.length === 0 ? <EmptyState title="No upcoming shifts" /> : null}
+              <ul className="space-y-2">
+                {upcoming.map((s) => (
+                  <ShiftCard key={s.id} shift={s} />
+                ))}
+              </ul>
+            </section>
+          )}
+          {range !== 'upcoming' && (
+            <section aria-labelledby="past-heading" className="space-y-2">
+              <h2 id="past-heading" className="text-lg font-semibold">
+                Past
+              </h2>
+              {past.length === 0 ? <p className="text-muted">No past shifts yet.</p> : null}
+              <ul className="space-y-2">
+                {past.map((s) => (
+                  <ShiftCard key={s.id} shift={s} />
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
       )}
     </div>
   );
@@ -108,7 +136,10 @@ function Calendar({
     timeZone: 'UTC',
   }).format(new Date(`${month}-01T00:00:00Z`));
   return (
-    <section aria-labelledby="cal-heading" className="space-y-2">
+    <section
+      aria-labelledby="cal-heading"
+      className="schedule-calendar cb-card border border-border bg-surface p-2 sm:p-5"
+    >
       <div className="flex items-center justify-between">
         <Link
           className="inline-flex min-h-11 items-center px-2 font-semibold text-primary"

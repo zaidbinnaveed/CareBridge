@@ -65,6 +65,7 @@ export interface StaffUserRow extends Timestamps {
 export interface PortalAccountRow extends Timestamps {
   readonly id: string;
   readonly type: 'NURSE' | 'FAMILY' | 'PARTNER';
+  readonly googleSubject?: string | null;
   readonly email: string;
   readonly emailVerifiedAt: Date | null;
   /** N-1.3: a new email waits here until verified. */

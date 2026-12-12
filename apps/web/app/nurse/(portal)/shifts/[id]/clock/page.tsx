@@ -1,5 +1,5 @@
 import { NotFoundError, shifts } from '@carebridge/app';
-import { PageHeader } from '@carebridge/ui';
+import { Badge, Card, PageHeader } from '@carebridge/ui';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ClockFlow } from '@/components/nurse/clock-flow';
@@ -27,12 +27,27 @@ export default async function ClockPage({ params }: { params: Promise<{ id: stri
         title={mode === 'out' ? 'Clock out' : mode === 'in' ? 'Clock in' : 'Shift finished'}
         description={`${shift.patient.label} · ${formatDate(shift.startsAt, shift.timeZone)}, ${formatTime(shift.startsAt, shift.timeZone)} to ${formatTime(shift.endsAt, shift.timeZone)}`}
       />
-      <ClockFlow
-        shiftId={shift.id}
-        mode={mode}
-        pending={clock.pendingGeoException !== null}
-        operational={data.operationalDetails}
-      />
+      <Card className="clock-card">
+        <div className="clock-card-heading">
+          <Badge
+            tone={clock.clockedOutAt ? 'success' : clock.pendingGeoException ? 'warning' : 'info'}
+          >
+            {clock.clockedOutAt
+              ? 'Shift complete'
+              : clock.pendingGeoException
+                ? 'Awaiting review'
+                : clock.clockedInAt
+                  ? 'Clocked in'
+                  : 'Location check'}
+          </Badge>
+        </div>
+        <ClockFlow
+          shiftId={shift.id}
+          mode={mode}
+          pending={clock.pendingGeoException !== null}
+          operational={data.operationalDetails}
+        />
+      </Card>
       <Link
         href={`/nurse/shifts/${shift.id}`}
         className="inline-block font-semibold text-primary underline"

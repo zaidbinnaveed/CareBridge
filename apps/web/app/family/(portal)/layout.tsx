@@ -1,22 +1,25 @@
-import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { SignOutButton } from '@/components/nurse/sign-out-button';
+import { ThemeToggle } from '@/components/theme-toggle';
+import { WorkspaceShell } from '@/components/workspace-shell';
+import { familyPage } from '@/server/page';
 
-export default function FamilyShell({ children }: { children: ReactNode }) {
+export default async function PortalShell({ children }: { children: ReactNode }) {
+  await familyPage();
   return (
-    <>
-      <header className="border-b border-border bg-surface">
-        <nav
-          className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3"
-          aria-label="Family portal"
-        >
-          <Link className="font-semibold" href="/family">
-            CareBridge Family
-          </Link>
+    <WorkspaceShell
+      portal="family"
+      title="Family"
+      accountLabel="Family account"
+      links={[{ href: '/family', label: 'Your care', icon: 'home', also: ['/family/episodes'] }]}
+      controls={
+        <div className="mt-2 flex gap-1">
+          <ThemeToggle />
           <SignOutButton kind="family" />
-        </nav>
-      </header>
-      <main className="mx-auto max-w-5xl space-y-5 px-4 py-6">{children}</main>
-    </>
+        </div>
+      }
+    >
+      {children}
+    </WorkspaceShell>
   );
 }

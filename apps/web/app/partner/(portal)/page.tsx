@@ -27,7 +27,7 @@ export default async function PartnerDashboard() {
           </p>
           <ReferralForm />
         </Card>
-        <Card className="space-y-3">
+        <Card className="partner-program space-y-3">
           <h2 className="text-lg font-semibold">Partner program</h2>
           <p className="text-3xl font-semibold">{data.points} points</p>
           <Badge tone="info">{tier.label}</Badge>

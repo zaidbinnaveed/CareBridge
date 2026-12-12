@@ -1,6 +1,7 @@
 import { tasks } from '@carebridge/app';
 import Link from 'next/link';
 import { Badge, Card, EmptyState, PageHeader } from '@carebridge/ui';
+import { WorkspaceIcon } from '@/components/workspace-icon';
 import { NoAccess, readOrForbidden, staffSettings } from '@/components/staff/access';
 import { TaskDoneButton } from '@/components/staff/task-done-button';
 import { formatDateTime } from '@/lib/format';
@@ -26,6 +27,17 @@ export default async function OpsTasksPage() {
   return (
     <>
       <PageHeader title="Tasks" description="Open operational tasks, newest first." />
+      {rows && (
+        <div className="ops-banner cb-card mb-5 flex items-center gap-4 border border-border p-4 sm:p-6">
+          <div className="workspace-feature-icon">
+            <WorkspaceIcon name="tasks" />
+          </div>
+          <div>
+            <p className="text-sm text-muted">Open tasks in your queue</p>
+            <p className="metric-number">{rows.length}</p>
+          </div>
+        </div>
+      )}
       {rows === null ? (
         <NoAccess />
       ) : rows.length === 0 ? (

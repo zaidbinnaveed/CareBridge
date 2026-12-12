@@ -409,6 +409,7 @@ model PortalAccount {
   emailVerifiedAt  DateTime?         @db.Timestamptz(3)
   /// N-1.3: a new email waits here until verified.
   pendingEmail     String?
+  googleSubject    String?           @unique
   phone            String?
   status           AccountStatus     @default(INVITED)
   passwordHash     String?

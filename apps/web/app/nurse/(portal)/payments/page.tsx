@@ -1,5 +1,6 @@
 import { payouts } from '@carebridge/app';
 import { Alert, Badge, Card, EmptyState, PageHeader, buttonClass } from '@carebridge/ui';
+import { FinancialSummary } from '@/components/v3/operations-components';
 import { formatLocalDate, formatMoney } from '@/lib/format';
 import { PAYOUT_STATUS, labelOf } from '@/lib/labels';
 import { nursePage } from '@/server/page';
@@ -13,9 +14,22 @@ export const metadata = { title: 'Payments | CareBridge Nurse' };
 export default async function PaymentsPage() {
   const ctx = await nursePage();
   const { currency, payouts: list } = await payouts.listMyPayouts(ctx);
+  const latest = list[0];
   return (
     <div className="space-y-4">
       <PageHeader title="Payments" description="One payment per Monday to Sunday pay period." />
+      <FinancialSummary labelledBy="latest-payment">
+        <h2 id="latest-payment">Latest payout</h2>
+        <strong data-financial-value>
+          {latest ? formatMoney(latest.totalCents, currency) : 'No payout recorded'}
+        </strong>
+        {latest && (
+          <footer>
+            {formatLocalDate(latest.periodStart)} to {formatLocalDate(latest.periodEnd)} &middot;{' '}
+            {labelOf(PAYOUT_STATUS, latest.status).label}
+          </footer>
+        )}
+      </FinancialSummary>
       {list.length === 0 ? (
         <EmptyState title="No payments yet">
           Payments appear here once a pay period has been run.
@@ -24,7 +38,7 @@ export default async function PaymentsPage() {
       {list.map((p) => {
         const s = labelOf(PAYOUT_STATUS, p.status);
         return (
-          <Card key={p.id} aria-labelledby={`payout-${p.id}`}>
+          <Card key={p.id} className="payment-record" aria-labelledby={`payout-${p.id}`}>
             <div className="flex items-start justify-between gap-2">
               <h2 id={`payout-${p.id}`} className="font-semibold">
                 {formatLocalDate(p.periodStart)} to {formatLocalDate(p.periodEnd)}

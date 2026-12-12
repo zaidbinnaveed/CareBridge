@@ -29,51 +29,55 @@ export default async function ProfilePage() {
   }));
   const stage = labelOf(NURSE_STAGE, me.stage);
   return (
-    <div className="space-y-4">
+    <div className="profile-workspace space-y-4">
       <PageHeader
         title="Profile and availability"
         actions={<Badge tone={stage.tone}>{stage.label}</Badge>}
       />
-      <Card aria-labelledby="about-heading">
-        <h2 id="about-heading" className="text-lg font-semibold">
-          About you
-        </h2>
-        <dl className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <dt className="text-sm text-muted">Legal name</dt>
-            <dd>{me.legalName}</dd>
-          </div>
-          <div>
-            <dt className="text-sm text-muted">Nurse ID</dt>
-            <dd className="break-all font-mono text-sm">{me.id}</dd>
-          </div>
-          <div>
-            <dt className="text-sm text-muted">Role</dt>
-            <dd>{me.roleTier}</dd>
-          </div>
-          <div>
-            <dt className="text-sm text-muted">Zone (set by staff)</dt>
-            <dd>{me.zone ?? 'Not assigned yet'}</dd>
-          </div>
-          <div>
-            <dt className="text-sm text-muted">Languages (set by staff)</dt>
-            <dd>{me.languages.length ? me.languages.join(', ') : 'None recorded'}</dd>
-          </div>
-          <div>
-            <dt className="text-sm text-muted">Specialties</dt>
-            <dd>{me.specialties.length ? me.specialties.join(', ') : 'None recorded'}</dd>
-          </div>
-        </dl>
-      </Card>
-      <ProfileForm
-        email={me.email}
-        pendingEmail={me.pendingEmail}
-        phone={me.phone ?? ''}
-        availability={me.availability}
-        emailConsent={me.emailConsent}
-        smsConsent={me.smsConsent}
-      />
-      <SecuritySettings devices={devices} />
+      <div className="v3-profile-layout">
+        <Card aria-labelledby="about-heading">
+          <h2 id="about-heading" className="text-lg font-semibold">
+            About you
+          </h2>
+          <dl className="v3-profile-facts">
+            <div>
+              <dt className="text-sm text-muted">Legal name</dt>
+              <dd>{me.legalName}</dd>
+            </div>
+            <div>
+              <dt className="text-sm text-muted">Nurse ID</dt>
+              <dd className="break-all font-mono text-sm">{me.id}</dd>
+            </div>
+            <div>
+              <dt className="text-sm text-muted">Role</dt>
+              <dd>{me.roleTier}</dd>
+            </div>
+            <div>
+              <dt className="text-sm text-muted">Zone (set by staff)</dt>
+              <dd>{me.zone ?? 'Not assigned yet'}</dd>
+            </div>
+            <div>
+              <dt className="text-sm text-muted">Languages (set by staff)</dt>
+              <dd>{me.languages.length ? me.languages.join(', ') : 'None recorded'}</dd>
+            </div>
+            <div>
+              <dt className="text-sm text-muted">Specialties</dt>
+              <dd>{me.specialties.length ? me.specialties.join(', ') : 'None recorded'}</dd>
+            </div>
+          </dl>
+        </Card>
+        <div className="space-y-4">
+          <ProfileForm
+            email={me.email}
+            pendingEmail={me.pendingEmail}
+            phone={me.phone ?? ''}
+            availability={me.availability}
+            emailConsent={me.emailConsent}
+            smsConsent={me.smsConsent}
+          />
+          <SecuritySettings devices={devices} />
+        </div>
+      </div>
     </div>
   );
 }

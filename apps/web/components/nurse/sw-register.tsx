@@ -5,7 +5,19 @@ import { useEffect } from 'react';
 export function ServiceWorkerRegistration() {
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.register('/sw.js', { scope: '/nurse/' }).catch(() => {
+    const workers = navigator.serviceWorker;
+    if (process.env.NODE_ENV === 'development') {
+      void workers
+        .getRegistration('/nurse/')
+        .then((registration) => {
+          if (registration?.active?.scriptURL === new URL('/sw.js', location.origin).href) {
+            return registration.unregister();
+          }
+        })
+        .catch(() => undefined);
+      return;
+    }
+    void workers.register('/sw.js', { scope: '/nurse/' }).catch(() => {
       /* offline support is a convenience; the portal works without it */
     });
   }, []);

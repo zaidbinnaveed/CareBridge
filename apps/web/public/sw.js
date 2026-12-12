@@ -5,7 +5,7 @@
  * and /api responses (shifts, addresses, pay) are NEVER stored on the device;
  * they always go to the network.
  */
-const CACHE = 'cb-static-v2';
+const CACHE = 'cb-static-v4';
 const OFFLINE = '/offline.html';
 
 self.addEventListener('install', (event) => {
@@ -28,18 +28,21 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Immutable build assets: cache first.
-  if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/icons/')) {
+  // Next.js also uses this path for mutable development assets.
+  const isIcon = url.pathname.startsWith('/icons/');
+  if (url.pathname.startsWith('/_next/static/') || isIcon) {
     event.respondWith(
-      caches.match(request).then(
-        (hit) =>
-          hit ||
-          fetch(request).then((res) => {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(request, copy));
-            return res;
-          }),
-      ),
+      (async () => {
+        const cache = await caches.open(CACHE);
+        const hit = await cache.match(request);
+        if (hit) return hit;
+        const response = await fetch(request);
+        const immutable = /\bimmutable\b/i.test(response.headers.get('cache-control') ?? '');
+        if (response.ok && (isIcon || immutable)) {
+          await cache.put(request, response.clone()).catch(() => undefined);
+        }
+        return response;
+      })(),
     );
     return;
   }

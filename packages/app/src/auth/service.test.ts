@@ -246,8 +246,12 @@ describe('Acceptance 1: applicant sign-up, email verification and MFA enrolment'
       },
       limits,
     );
-    const nina = (await h.nurseByName('Nina'))!;
-    expect(nina.stage).toBe('APPLIED');
+    const nina = (await h.nurseByName('Nina Newcomer'))!;
+    expect(nina).toMatchObject({
+      legalName: 'Nina Newcomer',
+      displayName: 'Nina Newcomer',
+      stage: 'APPLIED',
+    });
     // Not before the email is verified.
     await expect(
       auth.signIn(
@@ -280,7 +284,11 @@ describe('Acceptance 1: applicant sign-up, email verification and MFA enrolment'
     const principal = await auth.resolveSession(anon(h), 'portal', session);
     expect(principal).toMatchObject({ kind: 'nurse', nurseId: nina.id });
     const me = await onboarding.getMe(contextFor(h.deps, principal!));
-    expect(me).toMatchObject({ displayName: 'Nina', stage: 'APPLIED', emailConsent: true });
+    expect(me).toMatchObject({
+      displayName: 'Nina Newcomer',
+      stage: 'APPLIED',
+      emailConsent: true,
+    });
   });
 
   it('signing up with a registered email reveals nothing and creates nothing', async () => {

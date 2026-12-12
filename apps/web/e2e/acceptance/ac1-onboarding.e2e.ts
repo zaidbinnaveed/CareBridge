@@ -14,17 +14,48 @@ test('AC-1 applicant signs up, uploads four credentials, signs both agreements, 
   test.setTimeout(120_000);
   const name = unique('Ac');
   const email = `${name.toLowerCase()}@nurse.test`;
-  const password = 'an e2e passphrase for AC-1';
+  const password = 'An e2e passphrase for AC-1!';
 
   // Sign up (screen: applicant sign-up).
   await open(page, '/nurse/sign-up');
-  await page.getByLabel('Legal name').fill(`${name} Applicant`);
-  await page.getByLabel('Name shown to the team').fill(name);
-  await page.getByLabel('Email', { exact: true }).fill(email);
-  await page.getByLabel('Mobile phone').fill('+1 555 0160');
+  const legalName = `${name} Applicant`;
+  await page.getByLabel('Legal name').fill(legalName);
+  await expect(page.getByLabel('Name shown to the team')).toHaveCount(0);
+  for (const [label, id] of [
+    ['Legal name', 'legalName'],
+    ['Email', 'email'],
+    ['Mobile phone', 'phone'],
+    ['Role', 'roleTier'],
+    ['Password', 'password'],
+  ] as const) {
+    await expect(page.getByLabel(label, { exact: true })).toHaveAttribute('required', '');
+    await expect(page.locator(`label[for="${id}"] + [data-required-asterisk]`)).toHaveText('*');
+  }
+  const emailField = page.getByLabel('Email', { exact: true });
+  await emailField.fill('invalid-email');
+  await emailField.blur();
+  await expect(page.getByText('Enter a valid email address.')).toBeVisible();
+  await expect(emailField).toHaveAttribute('aria-invalid', 'true');
+  await emailField.fill(email);
+  await expect(page.getByText('Enter a valid email address.')).toBeHidden();
+  await page.getByLabel('Mobile phone').fill('0300 0000000');
   await page.getByLabel('Role', { exact: true }).selectOption('RN');
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByLabel(/Email me/).check();
+  await page.getByRole('button', { name: 'Use a suggested password' }).click();
+  await expect(page.getByText(/In Chrome, select the password field/)).toBeVisible();
+  await page.getByRole('button', { name: 'Use my own password' }).click();
+  const passwordField = page.getByLabel('Password', { exact: true });
+  const requirements = page.getByRole('group', { name: 'Password requirements' });
+  await expect(requirements).toBeHidden();
+  await passwordField.fill('Nurse');
+  await expect(requirements).toContainText('An uppercase letter met');
+  await expect(requirements).toContainText('A number not met');
+  await passwordField.fill(password);
+  await expect(requirements).toBeHidden();
+  await page.getByRole('button', { name: 'Email me', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Email me', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   const [signup] = await Promise.all([
     page.waitForResponse(
       (response) =>
@@ -34,6 +65,13 @@ test('AC-1 applicant signs up, uploads four credentials, signs both agreements, 
     page.getByRole('button', { name: 'Create account' }).click(),
   ]);
   expect(signup.status(), await signup.text()).toBe(202);
+  expect(signup.request().postDataJSON()).toMatchObject({
+    legalName,
+    phone: '+923000000000',
+    emailConsent: true,
+    smsConsent: false,
+  });
+  expect(signup.request().postDataJSON()).not.toHaveProperty('displayName');
   await expect(page.getByText('Check your email')).toBeVisible();
 
   // Confirm the email from the link.
@@ -54,7 +92,9 @@ test('AC-1 applicant signs up, uploads four credentials, signs both agreements, 
   const secret = (await page.getByTestId('mfa-secret').textContent())?.trim() as string;
   await page.getByLabel('6-digit code').fill(totp(secret));
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: `Hello, ${name}` })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: `Hello, ${legalName}`, exact: true }),
+  ).toBeVisible();
 
   // Upload the four credentials (N-2.2).
   await open(page, '/nurse/credentials');

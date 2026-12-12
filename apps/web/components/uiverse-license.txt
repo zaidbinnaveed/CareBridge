@@ -6,6 +6,12 @@ Arrow Flow Button: https://uiverse.io/Li-Deheng/shy-moth-10
 Copyright (c) 2026 Li-Deheng
 Shadow input: https://uiverse.io/anniekoop/nasty-impala-89
 Copyright (c) 2026 anniekoop (Annie Koop)
+Pattern grid: https://uiverse.io/adamgiebl/curvy-earwig-79
+Copyright (c) 2026 adamgiebl (Adam Giebl)
+Checkbox motion: https://uiverse.io/vishnupprajapat/wicked-catfish-29
+Copyright (c) 2026 vishnupprajapat
+Skeleton loader: https://uiverse.io/Deri-Kurniawan/hot-bullfrog-96
+Copyright (c) 2026 Deri-Kurniawan (Deri Kurniawan)
 
 MIT License
 

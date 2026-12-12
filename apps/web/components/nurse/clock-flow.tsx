@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api } from '@/lib/api';
+import { WorkspaceIcon } from '@/components/workspace-icon';
 import { CLOCK_BLOCK } from '@/lib/labels';
 
 type Position = { lat: number; lng: number; accuracyM: number };
@@ -59,6 +60,7 @@ export function ClockFlow({
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [locating, setLocating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [position, setPosition] = useState<Position | null>(null);
@@ -76,14 +78,17 @@ export function ClockFlow({
     setBusy(true);
     setError(null);
     setRefusal(null);
+    setLocating(true);
     let pos: Position;
     try {
       pos = await locate();
     } catch (e) {
       setBusy(false);
+      setLocating(false);
       setError((e as Error).message);
       return;
     }
+    setLocating(false);
     setPosition(pos);
     const r = await api<Refusal & { ok: boolean }>(`/api/nurse/shifts/${shiftId}/clock-${mode}`, {
       body: { position: pos },
@@ -134,6 +139,9 @@ export function ClockFlow({
 
       {!success && !requested ? (
         <>
+          <div className="clock-location" data-locating={locating}>
+            <WorkspaceIcon name="location" />
+          </div>
           <p>
             We check that you are at the service address. Your location is read once, when you press
             the button, and stored with the clock event.
@@ -141,6 +149,11 @@ export function ClockFlow({
           <Button block busy={busy} onClick={clock}>
             {mode === 'in' ? 'Clock in now' : 'Clock out now'}
           </Button>
+          {busy && (
+            <p role="status" className="text-sm text-muted">
+              {locating ? 'Reading your location…' : 'Checking clock eligibility…'}
+            </p>
+          )}
         </>
       ) : null}
 

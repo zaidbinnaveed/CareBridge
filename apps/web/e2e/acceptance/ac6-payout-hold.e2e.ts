@@ -50,7 +50,7 @@ test('AC-6 a payout is held with a visible reason without tax forms and released
   const exec = await browserAs(browser, info, 'staff', STAFF.opsExec);
   const ep = await exec.newPage();
   await open(ep, '/admin');
-  await ep.getByRole('link', { name: `Open ${nurse.displayName} Tester` }).click();
+  await ep.getByRole('link', { name: `Open ${nurse.displayName}` }).click();
   await ep.getByRole('button', { name: 'Verify tax forms' }).click();
   await expect(ep.getByText('Verify tax forms')).toHaveCount(0);
   await open(page, '/nurse/payments');

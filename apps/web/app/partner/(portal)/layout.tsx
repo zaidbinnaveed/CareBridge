@@ -1,22 +1,27 @@
-import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { SignOutButton } from '@/components/nurse/sign-out-button';
+import { ThemeToggle } from '@/components/theme-toggle';
+import { WorkspaceShell } from '@/components/workspace-shell';
+import { partnerPage } from '@/server/page';
 
-export default function PartnerShell({ children }: { children: ReactNode }) {
+export default async function PortalShell({ children }: { children: ReactNode }) {
+  await partnerPage();
   return (
-    <>
-      <header className="border-b border-border bg-surface">
-        <nav
-          className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3"
-          aria-label="Partner portal"
-        >
-          <Link className="font-semibold" href="/partner">
-            CareBridge Partners
-          </Link>
+    <WorkspaceShell
+      portal="partner"
+      title="Referral partners"
+      accountLabel="Referral partners account"
+      links={[
+        { href: '/partner', label: 'Referrals', icon: 'tasks', also: ['/partner/referrals'] },
+      ]}
+      controls={
+        <div className="mt-2 flex gap-1">
+          <ThemeToggle />
           <SignOutButton kind="partner" />
-        </nav>
-      </header>
-      <main className="mx-auto max-w-5xl space-y-5 px-4 py-6">{children}</main>
-    </>
+        </div>
+      }
+    >
+      {children}
+    </WorkspaceShell>
   );
 }

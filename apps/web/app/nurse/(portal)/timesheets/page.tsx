@@ -58,7 +58,7 @@ export default async function TimesheetsPage() {
               <li key={t.id}>
                 <Link
                   href={`/nurse/timesheets/${t.id}`}
-                  className="block rounded-xl border border-border bg-surface p-4 hover:bg-surface-2"
+                  className="cb-card block rounded-xl border border-border bg-surface p-4 hover:bg-surface-2"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <span className="font-semibold">
@@ -67,7 +67,8 @@ export default async function TimesheetsPage() {
                     <Badge tone={s.tone}>{s.label}</Badge>
                   </div>
                   <p className="mt-1 text-muted">
-                    {formatMinutes(t.clinicalMinutes + t.nonClinicalMinutes)} ·{' '}
+                    {formatMinutes(t.clinicalMinutes)} clinical ·{' '}
+                    {formatMinutes(t.nonClinicalMinutes)} non-clinical ·{' '}
                     {t.editable ? 'You can still edit this' : 'Locked'}
                   </p>
                 </Link>

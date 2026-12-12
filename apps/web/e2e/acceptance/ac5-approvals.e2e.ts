@@ -56,9 +56,10 @@ test('AC-5 a timesheet goes through Clinical Exec and Ops Exec approval, CC sign
 
   // Care Coordinator final sign-off, then the documentation hold (BR-11).
   const cc = await approve(STAFF.coordinator, '/ops/timesheets', 'Care Coordinator final sign-off');
-  await expect(cc.card.getByText('Held for documentation')).toBeVisible();
+  const status = cc.card.locator('.cb-badge');
+  await expect(status).toHaveText('Held for documentation');
   await cc.card.getByRole('button', { name: 'Mark documentation complete' }).click();
-  await expect(cc.card.getByText('Approved', { exact: true })).toBeVisible();
+  await expect(status).toHaveText('Approved');
   await cc.staff.close();
 
   await open(page, timesheetUrl);

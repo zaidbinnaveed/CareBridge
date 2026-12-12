@@ -7,6 +7,8 @@ import {
   type Page,
 } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { approveAll, markDocumentationComplete } from '../support/flows';
 import { totp } from '../support/totp';
 import {
@@ -81,7 +83,7 @@ const partnerEndpoint = '/api/partner/referrals';
 async function submitPartnerReferral(page: Page, email: string, callbackName: string) {
   await open(page, '/partner');
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(E2E_PASSWORD);
+  await page.getByLabel('Password', { exact: true }).fill(E2E_PASSWORD);
   await page.getByRole('button', { name: 'Continue' }).click();
   const secret = (await page.getByTestId('mfa-secret').textContent())!;
   expect((await page.request.get(partnerEndpoint)).status()).toBe(401);
@@ -107,6 +109,18 @@ test('Phases 1–5 follow a referral through family signing, nursing and reconci
   page: familyPage,
 }, info) => {
   test.setTimeout(180_000);
+  const capture = info.project.name === 'chromium' ? process.env.CAREBRIDGE_CAPTURE_DIR : undefined;
+  if (capture) await mkdir(capture, { recursive: true });
+  async function evidence(page: Page, name: string) {
+    if (capture)
+      await page.screenshot({
+        path: join(capture, name + '.jpg'),
+        fullPage: true,
+        animations: 'disabled',
+        quality: 82,
+        type: 'jpeg',
+      });
+  }
   const nurse = await newBenchNurse(info);
   const cc = await apiAs(info, 'staff', STAFF.coordinator);
   const seeded = (await (await cc.get('/api/staff/episodes')).json()) as {
@@ -133,6 +147,7 @@ test('Phases 1–5 follow a referral through family signing, nursing and reconci
   const partner = await browser.newContext(info.project.use as BrowserContextOptions);
   const partnerPage = await partner.newPage();
   const code = await submitPartnerReferral(partnerPage, partnerEmail, name);
+  await evidence(partnerPage, 'partner-referral-detail');
   const partnerDetail = partnerEndpoint + '/' + code;
   const submittedReferral = await (await partner.request.get(partnerDetail)).json();
   expect(submittedReferral).toEqual({
@@ -165,7 +180,7 @@ test('Phases 1–5 follow a referral through family signing, nursing and reconci
   await open(familyPage, '/family');
   await expect(familyPage).toHaveURL(/family\/sign-in$/);
   await familyPage.getByLabel('Email').fill(email);
-  await familyPage.getByLabel('Password').fill(E2E_PASSWORD);
+  await familyPage.getByLabel('Password', { exact: true }).fill(E2E_PASSWORD);
   await familyPage.getByRole('button', { name: 'Continue' }).click();
   const secret = (await familyPage.getByTestId('mfa-secret').textContent())!;
   expect((await familyPage.request.get(familyEndpoint)).status()).toBe(401);
@@ -174,6 +189,7 @@ test('Phases 1–5 follow a referral through family signing, nursing and reconci
   await expect(familyPage.getByRole('heading', { name: 'Your care' })).toBeVisible();
   const engagement = familyPage.getByRole('link', { name, exact: true });
   await expect(engagement).toBeVisible();
+  await evidence(familyPage, 'family-portal');
   await expect(familyPage.getByRole('link', { name: other.name, exact: true })).toHaveCount(0);
 
   const outside = '/api/family/episodes/' + other.id;
@@ -205,6 +221,7 @@ test('Phases 1–5 follow a referral through family signing, nursing and reconci
   await engagement.click();
   await familyPage.getByRole('link', { name: 'Review and sign family agreement' }).click();
   await expect(familyPage.getByRole('heading', { name: 'Family agreement' })).toBeVisible();
+  await evidence(familyPage, 'dev-fake-esign');
   await familyPage.getByRole('button', { name: 'Sign document' }).click();
   await expect(familyPage).toHaveURL('/family/episodes/' + id);
   expect(await (await partner.request.get(partnerDetail)).json()).toEqual({
@@ -225,6 +242,8 @@ test('Phases 1–5 follow a referral through family signing, nursing and reconci
   await partnerPage.getByRole('link', { name: 'All referrals' }).click();
   await expect(partnerPage.getByText('50 points', { exact: true }).first()).toBeVisible();
   await expect(partnerPage.getByText('Preferred', { exact: true }).first()).toBeVisible();
+  await evidence(partnerPage, 'partner-portal');
+  await evidence(familyPage, 'family-episode');
 
   // The desktop and mobile projects reconcile different weeks on their shared server.
   const thisWeek = payPeriodContaining(localDateInZone(new Date(), BUSINESS_TZ)).start;
@@ -249,7 +268,7 @@ test('Phases 1–5 follow a referral through family signing, nursing and reconci
     acknowledgeFatigueWarning: true,
   });
   await familyPage.reload();
-  await expect(familyPage.getByText(nurse.displayName + ' · RN')).toBeVisible();
+  await expect(familyPage.getByText(nurse.displayName.split(' ')[0] + ' · RN')).toBeVisible();
   const assignment = (await (await familyPage.request.get(familyEndpoint)).json()).schedule[0];
   expect(Object.keys(assignment).sort()).toEqual(['endsAt', 'firstName', 'id', 'role', 'startsAt']);
 
@@ -373,7 +392,9 @@ test('Phases 1–5 follow a referral through family signing, nursing and reconci
     referrals: [{ ...submittedReferral, milestone: 'CARE_STARTED', outcome: 'ADMITTED' }],
   });
   await expect(partnerPage.getByText(name, { exact: true })).toHaveCount(0);
-  await expect(partnerPage.getByText(nurse.displayName, { exact: false })).toHaveCount(0);
+  await expect(
+    partnerPage.getByText(nurse.displayName.split(' ')[0]!, { exact: false }),
+  ).toHaveCount(0);
   await expect(partnerPage.getByText('Rs 14,400', { exact: false })).toHaveCount(0);
   await expect(partnerPage.getByText('INV-' + sent.code, { exact: false })).toHaveCount(0);
   await organization.getByRole('button', { name: 'Deactivate access' }).click();

@@ -1,5 +1,6 @@
 import { NotFoundError, timesheets } from '@carebridge/app';
 import { Alert, Badge, Card, PageHeader } from '@carebridge/ui';
+import { WorkflowStep, WorkflowTimeline } from '@/components/v3/operations-components';
 import { notFound } from 'next/navigation';
 import { TimesheetEditor } from '@/components/nurse/timesheet-editor';
 import { formatMinutes } from '@/lib/format';
@@ -81,21 +82,23 @@ export default async function TimesheetPage({ params }: { params: Promise<{ id: 
           Approvals
         </h2>
         {t.approvals.length === 0 ? <p className="text-muted">No decisions yet.</p> : null}
-        <ul className="space-y-2">
+        <WorkflowTimeline label="Approval decisions">
           {t.approvals.map((a, i) => (
-            <li key={i} className="rounded-xl border border-border bg-surface p-3">
-              <p className="font-semibold">{APPROVAL_STEP[a.step] ?? a.step}</p>
-              <p>
-                {a.decision === 'APPROVED' ? 'Approved' : 'Returned'} ·{' '}
-                {new Intl.DateTimeFormat('en-GB', {
-                  dateStyle: 'medium',
-                  timeStyle: 'short',
-                }).format(new Date(a.at))}
-              </p>
-              {a.note ? <p className="text-muted">{a.note}</p> : null}
-            </li>
+            <WorkflowStep key={i} completed={a.decision === 'APPROVED'}>
+              <Card>
+                <p className="font-semibold">{APPROVAL_STEP[a.step] ?? a.step}</p>
+                <p>
+                  {a.decision === 'APPROVED' ? 'Approved' : 'Returned'} ·{' '}
+                  {new Intl.DateTimeFormat('en-GB', {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                  }).format(new Date(a.at))}
+                </p>
+                {a.note ? <p className="text-muted">{a.note}</p> : null}
+              </Card>
+            </WorkflowStep>
           ))}
-        </ul>
+        </WorkflowTimeline>
       </section>
     </div>
   );

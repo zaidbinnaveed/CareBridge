@@ -524,6 +524,8 @@ function createMemoryRepositories(s: MemoryStore): Repositories {
       update: async (id, p) => t.portalAccounts.update(id, p),
       get: async (id) => t.portalAccounts.get(id),
       findByEmail: async (email) => t.portalAccounts.first((r) => lower(r.email) === lower(email)),
+      findByGoogleSubject: async (subject) =>
+        t.portalAccounts.first((a) => a.googleSubject === subject),
       findByPendingEmail: async (email) =>
         t.portalAccounts.first(
           (r) => r.pendingEmail !== null && lower(r.pendingEmail) === lower(email),

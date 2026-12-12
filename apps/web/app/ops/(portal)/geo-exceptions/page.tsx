@@ -71,7 +71,7 @@ export default async function OpsGeoExceptionsPage() {
             <ul className="space-y-2">
               {reviewed.map((g) => (
                 <li key={g.id}>
-                  <Card className="flex flex-wrap items-center justify-between gap-2 p-3">
+                  <Card className="flex flex-wrap items-center justify-between gap-2 p-4">
                     <span>
                       {g.nurse.displayName} · {kind(g.kind)} · {g.distanceM} m ·{' '}
                       {formatDateTime(g.requestedAt, tz)}

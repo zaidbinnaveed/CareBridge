@@ -35,7 +35,10 @@ export default async function ChannelPage({ params }: { params: Promise<{ episod
         {data.messages.length === 0 ? <EmptyState title="No messages yet" /> : null}
         <ol className="space-y-2" aria-live="polite">
           {[...data.messages].reverse().map((m) => (
-            <li key={m.id} className="rounded-xl border border-border bg-surface p-3">
+            <li
+              key={m.id}
+              className="channel-message rounded-xl border border-border bg-surface p-4"
+            >
               <p className="text-sm text-muted">
                 <span className="font-semibold text-fg">{m.author?.name ?? 'Unknown'}</span>
                 {m.author?.kind === 'staff' ? ' (staff)' : ''} ·{' '}

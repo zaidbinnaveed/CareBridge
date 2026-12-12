@@ -1,6 +1,7 @@
 import { onboarding } from '@carebridge/app';
-import { Badge, Card, PageHeader, type Tone } from '@carebridge/ui';
+import { Badge, Card, PageHeader, Progress, type Tone } from '@carebridge/ui';
 import Link from 'next/link';
+import { WorkflowStep, WorkflowTimeline } from '@/components/v3/operations-components';
 import { SignAgreementButton } from '@/components/nurse/sign-agreement-button';
 import { CREDENTIAL_STATUS, CREDENTIAL_TYPE, NURSE_STAGE, labelOf } from '@/lib/labels';
 import { nursePage } from '@/server/page';
@@ -39,6 +40,10 @@ export default async function OnboardingPage() {
   const ctx = await nursePage();
   const data = await onboarding.getOnboarding(ctx);
   const stage = labelOf(NURSE_STAGE, data.stage);
+  const completed = data.steps.filter((step) => step.status === 'DONE').length;
+  const next =
+    data.steps.find((step) => step.status === 'TODO') ??
+    data.steps.find((step) => step.status === 'WAITING');
   return (
     <div className="space-y-4">
       <PageHeader
@@ -50,16 +55,29 @@ export default async function OnboardingPage() {
         }
         actions={<Badge tone={stage.tone}>Stage: {stage.label}</Badge>}
       />
-      <ol className="space-y-3">
+      <Card className="onboarding-overview space-y-4" aria-label="Onboarding progress">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-lg font-semibold">Your checklist</h2>
+          <p>
+            <strong>
+              {completed} of {data.steps.length}
+            </strong>{' '}
+            complete
+          </p>
+        </div>
+        <Progress label="Completed onboarding steps" value={completed} max={data.steps.length} />
+        {next && <p className="text-sm">Next: {STEP[next.key]?.title ?? next.key}</p>}
+      </Card>
+      <WorkflowTimeline label="Onboarding checklist">
         {data.steps.map((step, i) => {
           const s = STATUS[step.status] ?? { label: step.status, tone: 'neutral' as const };
           const text = STEP[step.key] ?? { title: step.key, body: '' };
           return (
-            <li key={step.key}>
-              <Card aria-labelledby={`step-${step.key}`}>
+            <WorkflowStep key={step.key} completed={step.status === 'DONE'} marker={i + 1}>
+              <Card className="h-full" aria-labelledby={`step-${step.key}`}>
                 <div className="flex items-start justify-between gap-2">
                   <h2 id={`step-${step.key}`} className="font-semibold">
-                    {i + 1}. {text.title}
+                    {text.title}
                   </h2>
                   <Badge tone={s.tone}>{s.label}</Badge>
                 </div>
@@ -100,10 +118,10 @@ export default async function OnboardingPage() {
                   </Link>
                 ) : null}
               </Card>
-            </li>
+            </WorkflowStep>
           );
         })}
-      </ol>
+      </WorkflowTimeline>
     </div>
   );
 }

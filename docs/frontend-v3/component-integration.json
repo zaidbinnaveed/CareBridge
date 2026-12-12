@@ -1,0 +1,248 @@
+[
+  {
+    "id": "CB-U01",
+    "creator": "ParasSalunke",
+    "sourceUrl": "https://uiverse.io/ParasSalunke/selfish-dolphin-96",
+    "sourceAcquisitionStatus": "Official source code and MIT notice retrieved and inspected",
+    "license": "MIT",
+    "implementationFile": "apps/web/components/v3/brand.tsx",
+    "preservedSourceMechanism": "Nested border layers and directional arrow",
+    "adaptations": "Tighter geometry, indigo gradient border and short press travel",
+    "importingRoutes": ["/"],
+    "renderedEvidence": [
+      "evidence/screenshots/homepage-1440x900.png",
+      "evidence/motion/homepage-tour.webm"
+    ],
+    "interactionTests": "Navigation to existing application route in desktop and mobile Playwright; hover in homepage tour.",
+    "accessibilityChecks": "Native link and visible focus.",
+    "completionStatus": "Integrated and browser verified",
+    "blockers": []
+  },
+  {
+    "id": "CB-U02",
+    "creator": "EcheverriaJesus",
+    "sourceUrl": "https://uiverse.io/EcheverriaJesus/sour-quail-63",
+    "sourceAcquisitionStatus": "Official source code and MIT notice retrieved and inspected",
+    "license": "MIT",
+    "implementationFile": "packages/ui/src/index.tsx",
+    "preservedSourceMechanism": "Label, bounded input and supporting description",
+    "adaptations": "Required marker, error association and disabled and read-only states",
+    "importingRoutes": ["/nurse/sign-in", "/nurse/profile", "/nurse/credentials", "/ops/shifts"],
+    "renderedEvidence": [
+      "evidence/screenshots/nurse-sign-in.png",
+      "evidence/screenshots/nurse-profile.jpg",
+      "evidence/screenshots/nurse-credential-upload.jpg"
+    ],
+    "interactionTests": "Keyboard sign-in and MFA, profile updates and credential flow in Playwright.",
+    "accessibilityChecks": "Associated labels, visible focus and field error descriptions.",
+    "completionStatus": "Integrated and browser verified",
+    "blockers": []
+  },
+  {
+    "id": "CB-U03",
+    "creator": "LeonKohli",
+    "sourceUrl": "https://uiverse.io/LeonKohli/little-bulldog-27",
+    "sourceAcquisitionStatus": "Official source code and MIT notice retrieved and inspected",
+    "license": "MIT",
+    "implementationFile": "apps/web/components/v3/search-field.tsx",
+    "preservedSourceMechanism": "Inset search icon and expanding underline",
+    "adaptations": "Native search field scoped to authorized roster names",
+    "importingRoutes": ["/admin"],
+    "renderedEvidence": [
+      "evidence/screenshots/admin-nurse-roster.jpg",
+      "evidence/motion/component-interactions.webm"
+    ],
+    "interactionTests": "Authorized roster name query in fixture capture; underside transition in gallery recording.",
+    "accessibilityChecks": "Native searchbox with associated label.",
+    "completionStatus": "Integrated and browser verified",
+    "blockers": []
+  },
+  {
+    "id": "CB-U04",
+    "creator": "andrew-manzyk",
+    "sourceUrl": "https://uiverse.io/andrew-manzyk/ancient-turtle-91",
+    "sourceAcquisitionStatus": "Official source code and MIT notice retrieved and inspected",
+    "license": "MIT",
+    "implementationFile": "packages/ui/src/index.tsx",
+    "preservedSourceMechanism": "Native checkbox reveals an SVG check stroke",
+    "adaptations": "Small square and explicit focus ring, plus the completed icon on shift detail",
+    "importingRoutes": ["/nurse/sign-in", "/nurse/sign-up", "/nurse/profile", "/nurse/shifts/[id]"],
+    "renderedEvidence": [
+      "evidence/screenshots/nurse-sign-up.png",
+      "evidence/motion/component-interactions.webm",
+      "evidence/screenshots/shift-detail-1440.jpg"
+    ],
+    "interactionTests": "Space toggles the gallery checkbox and redraws the stroke; shift checklist workflow passed.",
+    "accessibilityChecks": "Native checkbox; read-only completion icon hidden from assistive technology.",
+    "completionStatus": "Integrated and browser verified",
+    "blockers": []
+  },
+  {
+    "id": "CB-U05",
+    "creator": "Type-Delta",
+    "sourceUrl": "https://uiverse.io/Type-Delta/smart-fox-47",
+    "sourceAcquisitionStatus": "Official source code and MIT notice retrieved and inspected",
+    "license": "MIT",
+    "implementationFile": "apps/web/components/v3/marketing-controls.tsx",
+    "preservedSourceMechanism": "Checkbox-driven motion preference",
+    "adaptations": "Sliding square-edged track and persisted local motion setting",
+    "importingRoutes": ["/"],
+    "renderedEvidence": [
+      "evidence/screenshots/homepage-desktop.png",
+      "evidence/motion/component-interactions.webm"
+    ],
+    "interactionTests": "Preference persists through reload and system settings suppress motion; interaction recorded.",
+    "accessibilityChecks": "Named native input with switch role.",
+    "completionStatus": "Integrated and browser verified",
+    "blockers": []
+  },
+  {
+    "id": "CB-U06",
+    "creator": "Gidarx",
+    "sourceUrl": "https://uiverse.io/Gidarx/clever-panther-6",
+    "sourceAcquisitionStatus": "Official source code and MIT notice retrieved and inspected",
+    "license": "MIT",
+    "implementationFile": "apps/web/components/v3/operations-components.tsx",
+    "preservedSourceMechanism": "Illuminated dark surface and dividing rule",
+    "adaptations": "Authoritative latest payout or an explicit empty state",
+    "importingRoutes": ["/nurse/payments"],
+    "renderedEvidence": ["evidence/screenshots/nurse-payments.jpg"],
+    "interactionTests": "Payout execution and hold/release scenarios passed in Playwright.",
+    "accessibilityChecks": "Region has accessible name; amount and status are text.",
+    "completionStatus": "Integrated and browser verified",
+    "blockers": []
+  },
+  {
+    "id": "CB-U07",
+    "creator": "themrsami",
+    "sourceUrl": "https://uiverse.io/themrsami/hard-insect-54",
+    "sourceAcquisitionStatus": "Official source code and MIT notice retrieved and inspected",
+    "license": "MIT",
+    "implementationFile": "apps/web/components/v3/operations-components.tsx",
+    "preservedSourceMechanism": "Layered document surface and hover illumination",
+    "adaptations": "Existing drop and validation logic with indeterminate upload status",
+    "importingRoutes": ["/nurse/credentials"],
+    "renderedEvidence": ["evidence/screenshots/nurse-credential-upload.jpg"],
+    "interactionTests": "Credential workflow passed with synthetic files; opening the production panel verified.",
+    "accessibilityChecks": "Native file picker, error descriptions, preserved validation. Drag-and-drop and busy visuals were not separately recorded.",
+    "completionStatus": "Integrated; partial browser verification",
+    "blockers": ["No independent drag-and-drop or indeterminate-progress recording."]
+  },
+  {
+    "id": "CB-U08",
+    "creator": "PriyanshuGupta28",
+    "sourceUrl": "https://uiverse.io/PriyanshuGupta28/orange-newt-23",
+    "sourceAcquisitionStatus": "Official source code and MIT notice retrieved and inspected",
+    "license": "MIT",
+    "implementationFile": "apps/web/components/v3/operations-components.tsx",
+    "preservedSourceMechanism": "Connected vertical steps with a completed marker",
+    "adaptations": "Authoritative onboarding and approval history",
+    "importingRoutes": ["/nurse/onboarding", "/nurse/timesheets/[id]"],
+    "renderedEvidence": [
+      "evidence/screenshots/nurse-onboarding.jpg",
+      "evidence/screenshots/nurse-timesheet-detail.jpg",
+      "evidence/motion/component-interactions.webm"
+    ],
+    "interactionTests": "Authoritative onboarding and approval pages captured; gallery interaction redraws step marker.",
+    "accessibilityChecks": "Ordered list, text states and decorative markers.",
+    "completionStatus": "Integrated and browser verified",
+    "blockers": []
+  },
+  {
+    "id": "CB-U09",
+    "creator": "sahilxkhadka",
+    "sourceUrl": "https://uiverse.io/sahilxkhadka/afraid-panther-70",
+    "sourceAcquisitionStatus": "Official source code and MIT notice retrieved and inspected",
+    "license": "MIT",
+    "implementationFile": "apps/web/components/workspace-shell.tsx",
+    "preservedSourceMechanism": "Icon and label menu with selected and hover feedback",
+    "adaptations": "Role-visible groups, current-route marker, collapsible rail and native drawer",
+    "importingRoutes": ["/nurse", "/ops", "/admin", "/family", "/partner"],
+    "renderedEvidence": [
+      "evidence/screenshots/nurse-dashboard-1440.jpg",
+      "evidence/motion/mobile-navigation.webm",
+      "evidence/screenshots/navigation-390.jpg"
+    ],
+    "interactionTests": "Desktop collapse and mobile drawer open/Escape/focus return tested.",
+    "accessibilityChecks": "Route state uses aria-current; native modal dialog.",
+    "completionStatus": "Integrated and browser verified",
+    "blockers": []
+  },
+  {
+    "id": "CB-U10",
+    "creator": "bundui",
+    "sourceUrl": "https://uiverse.io/bundui/fat-jellyfish-70",
+    "sourceAcquisitionStatus": "Official source code and MIT notice retrieved and inspected",
+    "license": "MIT",
+    "implementationFile": "apps/web/components/workspace-loading.tsx",
+    "preservedSourceMechanism": "Pulsing surfaces grouped by content role",
+    "adaptations": "Dashboard, credentials, schedule, timesheets, profile and payments variants",
+    "importingRoutes": [
+      "/nurse",
+      "/nurse/credentials",
+      "/nurse/schedule",
+      "/nurse/timesheets",
+      "/nurse/profile",
+      "/nurse/payments",
+      "/ops",
+      "/admin",
+      "/family",
+      "/partner"
+    ],
+    "renderedEvidence": [
+      "evidence/screenshots/component-gallery.png",
+      "evidence/motion/component-interactions.webm"
+    ],
+    "interactionTests": "Development gallery rendered the pulsing timesheet variant; production Suspense boundary imports verified.",
+    "accessibilityChecks": "Loading role and busy state, decorative skeletons aria-hidden.",
+    "completionStatus": "Integrated; partial browser verification",
+    "blockers": ["No production loading screenshot for every variant."]
+  },
+  {
+    "id": "CB-U11",
+    "creator": "Cobp",
+    "sourceUrl": "https://uiverse.io/Cobp/serious-termite-83",
+    "sourceAcquisitionStatus": "Official source code and MIT notice retrieved and inspected",
+    "license": "MIT",
+    "implementationFile": "apps/web/components/v3/tooltip.tsx",
+    "preservedSourceMechanism": "Small floating text with directional pointer",
+    "adaptations": "Keyboard visibility, Escape dismissal and constrained stacking",
+    "importingRoutes": ["/nurse"],
+    "renderedEvidence": [
+      "evidence/screenshots/component-gallery.png",
+      "evidence/motion/component-interactions.webm"
+    ],
+    "interactionTests": "Gallery focus and Escape verified; production attached to notification control.",
+    "accessibilityChecks": "Tooltip role, focus visibility and Escape. Production keyboard association was not independently audited.",
+    "completionStatus": "Integrated; partial browser verification",
+    "blockers": ["Tooltip appearance and dismissal captured in the development gallery."]
+  },
+  {
+    "id": "CB-U12",
+    "creator": "adamgiebl",
+    "sourceUrl": "https://uiverse.io/adamgiebl/curvy-earwig-79",
+    "sourceAcquisitionStatus": "Official source code and MIT notice retrieved and inspected",
+    "license": "MIT",
+    "implementationFile": "apps/web/components/v3/brand.tsx",
+    "preservedSourceMechanism": "Orthogonal CSS gradients form the grid",
+    "adaptations": "Responsive scale and region masking",
+    "importingRoutes": [
+      "/",
+      "/nurse",
+      "/nurse/sign-in",
+      "/admin/sign-in",
+      "/ops/sign-in",
+      "/family/sign-in",
+      "/partner/sign-in"
+    ],
+    "renderedEvidence": [
+      "evidence/screenshots/homepage-1440x900.png",
+      "evidence/screenshots/nurse-sign-in.png",
+      "evidence/screenshots/interactive-showcase.png"
+    ],
+    "interactionTests": "Computed layout and visual evidence for hero, showcase and auth.",
+    "accessibilityChecks": "Decorative aria-hidden and masked in CSS.",
+    "completionStatus": "Integrated and browser verified",
+    "blockers": []
+  }
+]

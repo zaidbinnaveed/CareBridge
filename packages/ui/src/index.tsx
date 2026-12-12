@@ -24,7 +24,7 @@ const BUTTON: Record<ButtonVariant, string> = {
 
 export function buttonClass(variant: ButtonVariant = 'primary', block = false): string {
   return cn(
-    'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-base font-semibold',
+    'cb-button inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold',
     'transition disabled:cursor-not-allowed disabled:opacity-50',
     BUTTON[variant],
     block && 'w-full',
@@ -69,7 +69,7 @@ export function Card({ className, ...rest }: HTMLAttributes<HTMLElement>) {
   return (
     <section
       {...rest}
-      className={cn('rounded-xl border border-border bg-surface p-4 shadow-sm', className)}
+      className={cn('cb-card rounded-xl border border-border bg-surface p-4', className)}
     />
   );
 }
@@ -89,9 +89,9 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <header className="cb-page-heading mb-5 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
-        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+        <h1 className="cb-page-title text-2xl font-bold tracking-tight">{title}</h1>
         {description ? <p className="mt-1 text-muted">{description}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
@@ -121,7 +121,7 @@ export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: R
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-full border px-2.5 py-0.5 text-sm font-medium whitespace-nowrap',
+        'cb-badge inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap',
         TONE[tone],
       )}
     >
@@ -148,7 +148,7 @@ export function Alert({
   return (
     <div
       role={role ?? (tone === 'danger' ? 'alert' : 'status')}
-      className={cn('rounded-lg border-l-4 border p-3', TONE[tone])}
+      className={cn('cb-alert rounded-lg border-l-4 border p-3', TONE[tone])}
     >
       {title ? <p className="font-semibold">{title}</p> : null}
       {children ? <div className={cn(title ? 'mt-1' : '', 'text-sm')}>{children}</div> : null}
@@ -158,7 +158,8 @@ export function Alert({
 
 export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="rounded-xl border border-dashed border-border p-6 text-center">
+    <div className="cb-empty rounded-xl border border-dashed border-border p-6 text-center">
+      <span aria-hidden="true" className="cb-empty-mark" />
       <p className="font-semibold">{title}</p>
       {children ? <div className="mt-1 text-sm text-muted">{children}</div> : null}
     </div>
@@ -179,26 +180,40 @@ export function Stat({ label, value }: { label: string; value: ReactNode }) {
 // ---------------------------------------------------------------------------
 
 const CONTROL =
-  'block w-full min-h-11 rounded-lg border border-border bg-surface px-3 py-2 text-base text-fg placeholder:text-muted';
+  'cb-control block w-full min-h-11 rounded-lg border border-border bg-surface px-3 py-2 text-base text-fg placeholder:text-muted';
 
 export function Field({
   id,
   label,
   hint,
   error,
+  required = false,
   children,
 }: {
   id: string;
   label: string;
   hint?: ReactNode;
   error?: string | null;
+  required?: boolean;
   children: ReactNode;
 }) {
+  const fieldLabel = (
+    <label htmlFor={id} className={required ? 'font-extrabold' : 'block font-medium'}>
+      {label}
+    </label>
+  );
   return (
-    <div className="space-y-1">
-      <label htmlFor={id} className="block font-medium">
-        {label}
-      </label>
+    <div className="cb-field" data-component="CB-U02" data-required-marker={required || undefined}>
+      {required ? (
+        <div className="flex items-baseline gap-1">
+          {fieldLabel}
+          <span aria-hidden="true" className="text-primary" data-required-asterisk>
+            *
+          </span>
+        </div>
+      ) : (
+        fieldLabel
+      )}
       {children}
       {hint ? (
         <p id={`${id}-hint`} className="text-sm text-muted">
@@ -226,8 +241,8 @@ export function Input({
   return (
     <input
       {...rest}
-      aria-invalid={hasError || undefined}
-      aria-describedby={describedBy(rest.id, hasHint, hasError)}
+      aria-invalid={hasError || rest['aria-invalid']}
+      aria-describedby={describedBy(rest.id, hasHint, hasError) ?? rest['aria-describedby']}
       className={cn(CONTROL, hasError && 'border-danger', className)}
     />
   );
@@ -251,13 +266,43 @@ export function Textarea({
   );
 }
 
-export function Checkbox({ label, ...rest }: ComponentProps<'input'> & { label: ReactNode }) {
+export function Checkbox({
+  label,
+  className,
+  ...rest
+}: ComponentProps<'input'> & { label: ReactNode }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-center gap-3">
-      <input type="checkbox" {...rest} className="size-5 accent-[var(--primary)]" />
+    <label
+      className="cb-check flex min-h-11 cursor-pointer items-center gap-3"
+      data-component="CB-U04"
+    >
+      <input
+        {...rest}
+        type="checkbox"
+        className={cn('cb-check-input size-5 shrink-0 accent-[var(--primary)]', className)}
+      />
+      <Checkmark />
       <span>{label}</span>
     </label>
   );
+}
+
+export function Checkmark({ completed = false }: { completed?: boolean }) {
+  return (
+    <span className="cb-check-box" data-complete={completed} aria-hidden="true">
+      <svg width="15" height="15" viewBox="0 0 20 20">
+        <path d="m4 10 4 4 8-8" pathLength="1" />
+      </svg>
+    </span>
+  );
+}
+
+export function Skeleton({ className }: { className?: string }) {
+  return <div aria-hidden="true" className={cn('cb-skeleton', className)} />;
+}
+
+export function Progress({ value, max, label }: { value: number; max: number; label: string }) {
+  return <progress className="cb-progress" aria-label={label} max={max} value={value} />;
 }
 
 // ---------------------------------------------------------------------------

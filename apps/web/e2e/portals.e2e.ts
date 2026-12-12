@@ -27,7 +27,7 @@ test('M0 home page links to every portal', async ({ page }) => {
 
 test('nurses can find sign-up on the homepage and from sign-in', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('link', { name: 'Sign up as a nurse' }).click();
+  await page.getByRole('link', { name: 'Apply as a nurse' }).first().click();
   await expect(page).toHaveURL(/\/nurse\/sign-up$/);
   await expect(page.getByRole('heading', { name: 'Apply as a nurse' })).toBeVisible();
   await page.getByRole('link', { name: 'Sign in', exact: true }).click();
@@ -39,14 +39,25 @@ test('nurses can find sign-up on the homepage and from sign-in', async ({ page }
 test('the homepage has a favicon and a replayable product preview', async ({ page }) => {
   await page.goto('/');
   expect((await page.request.get('/favicon.ico')).ok()).toBe(true);
-  await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', /favicon\.ico/);
-  await page.getByRole('link', { name: 'See the nurse portal' }).click();
-  await page.getByRole('button', { name: 'Shifts', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Your next shift', exact: true })).toBeVisible();
+  await expect(page.locator('link[rel="icon"][href^="/favicon.ico"]')).toHaveAttribute(
+    'href',
+    /favicon\.ico/,
+  );
+  await page.getByRole('link', { name: 'Explore the platform' }).click();
+  await page.getByRole('button', { name: 'Credentials', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Credential readiness', exact: true }),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Replay motion' }).click();
-  await expect(page.locator('.care-demo-card')).toHaveCSS('animation-name', 'care-card-enter');
+  await expect(page.locator('#workflow .v3-product-content')).toHaveCSS(
+    'animation-name',
+    'v3-enter',
+  );
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect(page.locator('.care-demo-card')).toHaveCSS('animation-name', 'none');
+  await expect(page.locator('#workflow .v3-product-content')).toHaveCSS(
+    'animation-duration',
+    '1e-05s',
+  );
 });
 
 test('executives can filter the roster by declared and unbooked availability', async ({
@@ -64,10 +75,10 @@ test('executives can filter the roster by declared and unbooked availability', a
     await page.setExtraHTTPHeaders({ 'x-carebridge-test-now': '2026-12-07T05:00:00Z' });
     await open(page, '/admin');
     const link = page.getByRole('link', {
-      name: `Open ${nurse.displayName} Tester`,
+      name: `Open ${nurse.displayName}`,
       exact: true,
     });
-    await expect(page.getByRole('listitem').filter({ has: link })).toContainText('Available now');
+    await expect(page.getByRole('row').filter({ has: link })).toContainText('Available now');
     await page.getByRole('link', { name: 'Show available nurses' }).click();
     await expect(page).toHaveURL(/available=1/);
     await expect(link).toBeVisible();
