@@ -2,7 +2,11 @@
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 
-export function SignOutButton({ kind = 'nurse' }: { kind?: 'nurse' | 'staff' | 'family' }) {
+export function SignOutButton({
+  kind = 'nurse',
+}: {
+  kind?: 'nurse' | 'staff' | 'family' | 'partner';
+}) {
   const router = useRouter();
   return (
     <button

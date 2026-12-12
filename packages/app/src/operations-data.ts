@@ -17,6 +17,9 @@ import type {
   RateTable,
   RateVersion,
   Referral,
+  ReferralPartner,
+  PartnerContact,
+  PointsLedger,
   RetainerWallet,
   ZipAllowlist,
 } from '@carebridge/db';
@@ -35,6 +38,9 @@ export interface OperationsRepository {
   allocateCode(kind: IdKind, timeZone: string, at: Date): Promise<string>;
   leads: OperationsTable<Lead>;
   referrals: OperationsTable<Referral>;
+  partners: OperationsTable<ReferralPartner>;
+  partnerContacts: OperationsTable<PartnerContact>;
+  points: AppendOnly<PointsLedger>;
   households: AppendOnly<HouseholdRow>;
   members: AppendOnly<MemberRow>;
   episodes: OperationsTable<EpisodeRow>;
@@ -55,6 +61,17 @@ export interface OperationsRepository {
   payments: AppendOnly<Payment>;
   caps: OperationsTable<NteCap>;
   capRequests: OperationsTable<NteIncreaseRequest>;
+}
+
+export async function activePartnerMembership(data: OperationsRepository, portalAccountId: string) {
+  const [contact] = await data.partnerContacts.find({ portalAccountId, deletedAt: null });
+  if (!contact) return null;
+  const [partner] = await data.partners.find({
+    id: contact.partnerId,
+    active: true,
+    deletedAt: null,
+  });
+  return partner ? { partner, contact } : null;
 }
 
 export const operationsSeedRates = {

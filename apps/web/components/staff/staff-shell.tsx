@@ -16,6 +16,7 @@ export const STAFF_NAV: Record<StaffPortal, { href: string; label: string }[]> =
     { href: '/admin/configuration', label: 'Configuration' },
     { href: '/admin/reports', label: 'Reports' },
     { href: '/admin/staff', label: 'Staff users' },
+    { href: '/admin/partners', label: 'Referral partners' },
     { href: '/admin/timesheets', label: 'Timesheet approvals' },
     { href: '/admin/payouts', label: 'Payouts' },
     { href: '/admin/jobs', label: 'Jobs' },
@@ -67,6 +68,7 @@ export function StaffShell({
             if (['/admin/dashboard', '/admin/reconciliation', '/admin/reports'].includes(href))
               return can(actor, 'management.view', {});
             if (href === '/admin/configuration') return can(actor, 'config.view', {});
+            if (href === '/admin/partners') return can(actor, 'partner.manage', {});
             if (href === '/admin/staff') return can(actor, 'staff.manage', {});
             if (href === '/admin/audit') return can(actor, 'auditLog.view', {});
             if (href === '/ops/leads') return can(actor, 'lead.view', {});

@@ -20,3 +20,4 @@ export * from './timesheets.ts';
 export * from './nurse-availability.ts';
 export * from './operations.ts';
 export * from './reconciliation.ts';
+export * from './partners.ts';

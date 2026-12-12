@@ -1,5 +1,11 @@
 import { addDays, localDateInZone, payPeriodContaining } from '@carebridge/domain';
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type BrowserContextOptions,
+  type Page,
+} from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { approveAll, markDocumentationComplete } from '../support/flows';
 import { totp } from '../support/totp';
@@ -29,15 +35,22 @@ async function accept(
 
 const ops = '/api/staff/operations';
 
-async function createQuotedEpisode(cc: APIRequestContext, coordinatorId: string, name: string) {
+async function createQuotedEpisode(
+  cc: APIRequestContext,
+  coordinatorId: string,
+  name: string,
+  existingLeadId?: string,
+) {
   const email = name.toLowerCase() + '@household.test';
-  const lead = await accept(cc, ops, {
-    action: 'createLead',
-    source: 'PHONE',
-    contactName: name,
-    contactEmail: email,
-    postalCode: '10001',
-  });
+  const lead = existingLeadId
+    ? { id: existingLeadId }
+    : await accept(cc, ops, {
+        action: 'createLead',
+        source: 'PHONE',
+        contactName: name,
+        contactEmail: email,
+        postalCode: '10001',
+      });
   await accept(cc, ops, { action: 'contact', id: lead.id });
   const { id } = (await accept(cc, ops, {
     action: 'intake',
@@ -63,7 +76,33 @@ async function createQuotedEpisode(cc: APIRequestContext, coordinatorId: string,
   return { id, email, name };
 }
 
-test('Phases 1–4 share scheduling, signing, funding and reconciliation within household scope', async ({
+const partnerEndpoint = '/api/partner/referrals';
+
+async function submitPartnerReferral(page: Page, email: string, callbackName: string) {
+  await open(page, '/partner');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(E2E_PASSWORD);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  const secret = (await page.getByTestId('mfa-secret').textContent())!;
+  expect((await page.request.get(partnerEndpoint)).status()).toBe(401);
+  await page.getByLabel('6-digit code').fill(totp(secret, new Date(Date.now() - 30_000)));
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Referrals', exact: true })).toBeVisible();
+  await page.getByLabel('First initial').fill('R');
+  await page.getByLabel('Last initial').fill('E');
+  await page.getByLabel('Service postal code').fill('10001');
+  await page.getByLabel('Callback contact name').fill(callbackName);
+  await page.getByLabel('Callback email').fill(callbackName.toLowerCase() + '@household.test');
+  await page.getByRole('button', { name: 'Submit referral' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'submitted' })).toBeVisible();
+  const link = page.getByRole('link', { name: /^REF-/ });
+  const code = (await link.textContent())!;
+  await link.click();
+  await expect(page.getByText('R. E.', { exact: true })).toBeVisible();
+  return code;
+}
+
+test('Phases 1–5 follow a referral through family signing, nursing and reconciliation', async ({
   browser,
   page: familyPage,
 }, info) => {
@@ -73,11 +112,48 @@ test('Phases 1–4 share scheduling, signing, funding and reconciliation within 
   const seeded = (await (await cc.get('/api/staff/episodes')).json()) as {
     coordinatorId: string;
   }[];
-  const { id, email, name } = await createQuotedEpisode(
-    cc,
-    seeded[0]!.coordinatorId,
-    unique('Review'),
-  );
+  const name = unique('Review');
+  const partnerName = unique('Clinic');
+  const partnerEmail = partnerName.toLowerCase() + '@partner.test';
+  const partnerAdmin = await browserAs(browser, info, 'staff', STAFF.opsExec);
+  const adminPage = await partnerAdmin.newPage();
+  await open(adminPage, '/admin/partners');
+  await adminPage.getByLabel('Organization name').fill(partnerName);
+  await adminPage.getByRole('button', { name: 'Add organization' }).click();
+  const organization = adminPage.getByRole('listitem').filter({
+    has: adminPage.getByRole('heading', { name: partnerName, exact: true }),
+  });
+  await organization.getByText('Provision partner contact').click();
+  await organization.getByLabel('First name').fill('Fictional');
+  await organization.getByLabel('Last name').fill('Referrer');
+  await organization.getByLabel('Email').fill(partnerEmail);
+  await organization.getByLabel('Initial password').fill(E2E_PASSWORD);
+  await organization.getByRole('button', { name: 'Create partner account' }).click();
+  await expect(organization.getByText(partnerEmail, { exact: false })).toBeVisible();
+  const partner = await browser.newContext(info.project.use as BrowserContextOptions);
+  const partnerPage = await partner.newPage();
+  const code = await submitPartnerReferral(partnerPage, partnerEmail, name);
+  const partnerDetail = partnerEndpoint + '/' + code;
+  const submittedReferral = await (await partner.request.get(partnerDetail)).json();
+  expect(submittedReferral).toEqual({
+    code,
+    initials: 'R. E.',
+    milestone: 'SUBMITTED',
+    outcome: 'PENDING',
+    submittedAt: expect.any(String),
+  });
+  const queue = (await (await cc.get('/api/staff/operations/leads')).json()) as {
+    id: string;
+    contactName: string;
+    referralCode: string;
+  }[];
+  const lead = queue.find((item) => item.referralCode === code);
+  expect(lead?.contactName).toBe(name);
+  const { id, email } = await createQuotedEpisode(cc, seeded[0]!.coordinatorId, name, lead!.id);
+  expect(await (await partner.request.get(partnerDetail)).json()).toEqual({
+    ...submittedReferral,
+    milestone: 'QUOTED',
+  });
   const other = await createQuotedEpisode(cc, seeded[0]!.coordinatorId, unique('Other'));
   const details = '/api/staff/operations/episodes/' + id;
   const sent = await (await cc.get(details)).json();
@@ -131,10 +207,24 @@ test('Phases 1–4 share scheduling, signing, funding and reconciliation within 
   await expect(familyPage.getByRole('heading', { name: 'Family agreement' })).toBeVisible();
   await familyPage.getByRole('button', { name: 'Sign document' }).click();
   await expect(familyPage).toHaveURL('/family/episodes/' + id);
+  expect(await (await partner.request.get(partnerDetail)).json()).toEqual({
+    ...submittedReferral,
+    milestone: 'CONTRACTED',
+  });
+  expect((await partner.request.get(familyEndpoint)).status()).toBe(401);
+  expect((await familyPage.request.get(partnerDetail)).status()).toBe(401);
+  expect((await partner.request.get(details)).status()).toBe(401);
+  expect((await partner.request.get('/api/nurse/me')).status()).toBe(401);
   await familyPage.getByLabel('Deposit amount (PKR)').fill('14400');
   await familyPage.getByRole('button', { name: 'Simulate deposit' }).click();
   await expect(familyPage.getByText('Rs 14,400 available')).toBeVisible();
   await accept(cc, ops, { action: 'activate', id });
+  await partnerPage.reload();
+  await expect(partnerPage.getByText('Care started', { exact: true })).toBeVisible();
+  await expect(partnerPage.getByText('Admitted', { exact: true })).toBeVisible();
+  await partnerPage.getByRole('link', { name: 'All referrals' }).click();
+  await expect(partnerPage.getByText('50 points', { exact: true }).first()).toBeVisible();
+  await expect(partnerPage.getByText('Preferred', { exact: true }).first()).toBeVisible();
 
   // The desktop and mobile projects reconcile different weeks on their shared server.
   const thisWeek = payPeriodContaining(localDateInZone(new Date(), BUSINESS_TZ)).start;
@@ -276,6 +366,21 @@ test('Phases 1–4 share scheduling, signing, funding and reconciliation within 
   await admin.close();
   const historical = await (await cc.get(details, { headers: at(startsAt) })).json();
   expect(historical.nte.spentCents).toBe(1_440_000);
+  expect(await (await partner.request.get(partnerEndpoint)).json()).toEqual({
+    organization: partnerName,
+    tier: 'PREFERRED',
+    points: 50,
+    referrals: [{ ...submittedReferral, milestone: 'CARE_STARTED', outcome: 'ADMITTED' }],
+  });
+  await expect(partnerPage.getByText(name, { exact: true })).toHaveCount(0);
+  await expect(partnerPage.getByText(nurse.displayName, { exact: false })).toHaveCount(0);
+  await expect(partnerPage.getByText('Rs 14,400', { exact: false })).toHaveCount(0);
+  await expect(partnerPage.getByText('INV-' + sent.code, { exact: false })).toHaveCount(0);
+  await organization.getByRole('button', { name: 'Deactivate access' }).click();
+  await expect(organization.getByRole('button', { name: 'Activate access' })).toBeVisible();
+  expect((await partner.request.get(partnerEndpoint)).status()).toBe(401);
+  await partner.close();
+  await partnerAdmin.close();
   await cc.dispose();
   await nurse.api.dispose();
 });

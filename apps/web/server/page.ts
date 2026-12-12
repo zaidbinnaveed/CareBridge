@@ -76,3 +76,15 @@ export async function familyPage(): Promise<ServiceContext> {
   if (!p) redirect('/family/sign-in');
   return pageContext(p);
 }
+
+export async function partnerSession() {
+  const token = (await cookies()).get(SESSION_COOKIE.partner)?.value;
+  const p = await sessionFromCookies(token, 'partner');
+  return p?.kind === 'partner' ? p : null;
+}
+
+export async function partnerPage(): Promise<ServiceContext> {
+  const p = await partnerSession();
+  if (!p) redirect('/partner/sign-in');
+  return pageContext(p);
+}

@@ -18,6 +18,7 @@ export interface SystemSettings {
   readonly fatigueConsecutiveLongDays: number;
   readonly fatigueSameNurseStreakDays: number;
   readonly callbackBusinessMinutes: number;
+  readonly partnerCareStartedPoints: number;
   readonly nteNotifyThresholdPct: number;
   readonly credentialAlertThresholdsDays: readonly number[];
   readonly clinicalKeywords: readonly string[];
@@ -111,6 +112,12 @@ export const SYSTEM_SETTING_SPECS = {
       'Fatigue soft warning for a same-nurse, same-episode streak of this many days (BR-13)',
     defaultValue: 7,
     isValid: positiveInt,
+  },
+  'partner.careStartedPoints': {
+    field: 'partnerCareStartedPoints',
+    description: 'Non-monetary partner points earned once when a referral starts care',
+    defaultValue: 50,
+    isValid: (v: unknown) => positiveInt(v) && Number(v) <= 300,
   },
   'operations.callbackBusinessMinutes': {
     field: 'callbackBusinessMinutes',

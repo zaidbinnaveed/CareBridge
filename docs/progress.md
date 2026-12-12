@@ -1,5 +1,11 @@
 # Progress
 
+## Phase 5 - Referral Partner
+
+Partner referrals enter the existing Operations intake queue. Partner accounts use shared MFA and organization-scoped access. The [Phase 5 report](phase-5-report.md) maps the implementation and verification to the master plan.
+
+Open business decision for go-live. Confirm the referral points award policy. The local release credits 50 non-monetary points on first care activation and uses the four thresholds specified by the master plan.
+
 ## Phase 4 - Patient and Family
 
 The Family portal uses the existing episode, staffing, agreement, retainer and invoice records. Its acceptance gate covers household-scoped reads and writes across schedules, signing, billing, cap responses and messages. [Phase 4 plan](phase-4-plan.md) · [Phase 4 report](phase-4-report.md)

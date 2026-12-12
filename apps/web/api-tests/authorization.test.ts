@@ -6,7 +6,7 @@
  *
  * The route handlers are called directly (no server), with real session
  * cookies issued by the auth service. The table below must list every route
- * file under app/api/nurse and app/api/staff: a new endpoint without an entry
+ * file under the nurse, family, partner and staff API directories: a new endpoint without an entry
  * fails the "covers every endpoint" test.
  */
 import { readdirSync, statSync } from 'node:fs';
@@ -318,6 +318,14 @@ function familyEndpoints(): Endpoint[] {
   ];
 }
 
+function partnerEndpoints(): Endpoint[] {
+  return [
+    { route: 'partner/referrals', method: 'GET' },
+    { route: 'partner/referrals', method: 'POST' },
+    { route: 'partner/referrals/[code]', method: 'GET', params: { code: 'REF-2026-0001' } },
+  ];
+}
+
 function staffEndpoints(): Endpoint[] {
   return [
     { route: 'staff/nurses', method: 'GET' },
@@ -358,6 +366,8 @@ function staffEndpoints(): Endpoint[] {
       body: { hourlyRateCents: 1 },
     },
     { route: 'staff/episodes', method: 'GET' },
+    { route: 'staff/partners', method: 'GET' },
+    { route: 'staff/partners', method: 'POST', body: { action: 'create', name: 'Test Clinic' } },
     { route: 'staff/operations', method: 'POST', body: { action: 'contact', id: ID } },
     { route: 'staff/management', method: 'POST', body: { action: 'approveWeek', id: ID } },
     { route: 'staff/operations/leads', method: 'GET' },
@@ -416,10 +426,12 @@ function staffEndpoints(): Endpoint[] {
 const label = (e: Endpoint) => `${e.method} /api/${e.route}`;
 
 describe('the endpoint tables cover every route', () => {
-  it('lists every /api/nurse, /api/family and /api/staff route file', () => {
-    const files = routeFiles(API).filter((r) => /^(nurse|family|staff)\//.test(r));
+  it('lists every nurse, family, partner and staff API route file', () => {
+    const files = routeFiles(API).filter((r) => /^(nurse|family|partner|staff)\//.test(r));
     const listed = new Set(
-      [...nurseEndpoints(), ...familyEndpoints(), ...staffEndpoints()].map((e) => e.route),
+      [...nurseEndpoints(), ...familyEndpoints(), ...partnerEndpoints(), ...staffEndpoints()].map(
+        (e) => e.route,
+      ),
     );
     expect(files.filter((f) => !listed.has(f))).toEqual([]);
   });
@@ -517,6 +529,17 @@ describe('sessions: anonymous callers, and staff vs nurse separation', () => {
     const e: Endpoint = { route: 'nurse/me', method: 'PATCH', body: { phone: '+1 555 0100' } };
     expect((await call(e, world.cookies.ben, 'https://evil.example')).status).toBe(403);
     expect((await call(e, world.cookies.ben, 'http://app.test')).status).toBe(200);
+  });
+
+  it('requires a partner session for all referral endpoints and an executive for management', async () => {
+    for (const endpoint of partnerEndpoints()) {
+      for (const cookie of [null, world.cookies.ben, world.cookies.staff]) {
+        expect((await call(endpoint, cookie)).status, label(endpoint)).toBe(401);
+      }
+    }
+    for (const endpoint of staffEndpoints().filter(({ route }) => route === 'staff/partners')) {
+      expect((await call(endpoint, world.cookies.staff)).status, label(endpoint)).toBe(403);
+    }
   });
 
   it('every family endpoint requires a family session', async () => {

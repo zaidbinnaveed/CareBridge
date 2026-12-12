@@ -38,6 +38,9 @@ import {
   type RateTable,
   type RateVersion,
   type Referral,
+  type ReferralPartner,
+  type PartnerContact,
+  type PointsLedger,
   type RetainerWallet,
   type ZipAllowlist,
 } from '@carebridge/db';
@@ -671,6 +674,15 @@ function createTables(s: PrismaStore) {
     zones: s.table<ZoneRow>('zone', (r) => pick(r, K.zone), { stamps: 'both' }),
     opsLead: s.table<Lead>('lead', (r) => r as unknown as Lead, { stamps: 'both' }),
     opsReferral: s.table<Referral>('referral', (r) => r as unknown as Referral, { stamps: 'both' }),
+    partners: s.table<ReferralPartner>('referralPartner', (r) => r as unknown as ReferralPartner, {
+      stamps: 'both',
+    }),
+    partnerContacts: s.table<PartnerContact>(
+      'partnerContact',
+      (r) => r as unknown as PartnerContact,
+      { stamps: 'both' },
+    ),
+    points: s.table<PointsLedger>('pointsLedger', (r) => r as unknown as PointsLedger),
     opsFamilyPayerContact: s.table<FamilyPayerContact>(
       'familyPayerContact',
       (r) => r as unknown as FamilyPayerContact,
@@ -898,6 +910,9 @@ function createPrismaRepositories(s: PrismaStore): Repositories {
       episodes: t.episodes,
       leads: t.opsLead,
       referrals: t.opsReferral,
+      partners: t.partners,
+      partnerContacts: t.partnerContacts,
+      points: t.points,
       contacts: t.opsFamilyPayerContact,
       hours: t.opsBusinessHoursCalendar,
       holidays: {

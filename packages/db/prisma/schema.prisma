@@ -618,6 +618,7 @@ model Referral {
   partnerId        String?           @db.Uuid
   partnerContactId String?           @db.Uuid
   leadId           String?           @unique @db.Uuid
+  submissionId     String?           @db.Uuid
   milestone        ReferralMilestone @default(SUBMITTED)
   /// Initials only; partners never see more.
   memberInitials   String?
@@ -631,6 +632,7 @@ model Referral {
   lead           Lead?            @relation(fields: [leadId], references: [id])
   pointsEntries  PointsLedger[]
 
+  @@unique([partnerContactId, submissionId])
   @@index([partnerId])
 }
 

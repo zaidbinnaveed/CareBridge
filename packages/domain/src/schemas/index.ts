@@ -5,3 +5,4 @@ export * from './nurse.ts';
 export * from './staff.ts';
 export * from './operations.ts';
 export * from './family.ts';
+export * from './partners.ts';

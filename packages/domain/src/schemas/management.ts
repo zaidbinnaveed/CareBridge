@@ -15,6 +15,7 @@ const roles = z
 
 export const MANAGED_SETTINGS = [
   'operations.callbackBusinessMinutes',
+  'partner.careStartedPoints',
   'clock.geofenceRadiusM',
   'clock.windowBeforeStartMin',
   'clock.handoverWindowMin',

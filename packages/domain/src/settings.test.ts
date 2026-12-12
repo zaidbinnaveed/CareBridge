@@ -23,6 +23,7 @@ describe('system settings', () => {
       fatigueConsecutiveLongDays: 3,
       fatigueSameNurseStreakDays: 7,
       callbackBusinessMinutes: 120,
+      partnerCareStartedPoints: 50,
       nteNotifyThresholdPct: 80,
       credentialAlertThresholdsDays: [60, 30, 14],
       clinicalKeywords: expect.arrayContaining(['diagnosis', 'clinical note']),

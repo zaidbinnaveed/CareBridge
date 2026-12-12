@@ -24,6 +24,7 @@ export const SESSION_COOKIE: Record<AccountKind, string> = {
   staff: 'cb_staff',
   portal: 'cb_nurse',
   family: 'cb_family',
+  partner: 'cb_partner',
 };
 /**
  * Nurse portal only (owner decision 2026-11-28): marks a trusted device on
@@ -34,6 +35,7 @@ export const PENDING_COOKIE: Record<AccountKind, string> = {
   staff: 'cb_staff_pending',
   portal: 'cb_nurse_pending',
   family: 'cb_family_pending',
+  partner: 'cb_partner_pending',
 };
 
 export function readCookie(request: Request, name: string): string | null {
@@ -117,6 +119,12 @@ export async function staffContext(request: Request): Promise<ServiceContext> {
 export async function familyContext(request: Request): Promise<ServiceContext> {
   const p = await principalFor(request, 'family');
   if (!p || p.kind !== 'family') throw new UnauthorizedError('family sign-in required');
+  return context(request, p);
+}
+
+export async function partnerContext(request: Request): Promise<ServiceContext> {
+  const p = await principalFor(request, 'partner');
+  if (!p || p.kind !== 'partner') throw new UnauthorizedError('Partner sign-in required');
   return context(request, p);
 }
 

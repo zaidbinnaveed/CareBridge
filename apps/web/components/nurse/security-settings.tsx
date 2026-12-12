@@ -24,7 +24,7 @@ export function SecuritySettings({
   kind = 'nurse',
 }: {
   devices: readonly DeviceView[];
-  kind?: 'nurse' | 'family';
+  kind?: 'nurse' | 'family' | 'partner';
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);

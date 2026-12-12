@@ -20,9 +20,11 @@
  */
 import { CREDENTIAL_TYPES, type NurseRoleTier, type SystemSettings } from '@carebridge/domain';
 import type { NurseSignUpInput } from '@carebridge/domain/schemas';
+import { activePartnerMembership } from '../operations-data.ts';
 import { auditAccount, redact } from '../audit.ts';
 import {
   familyPrincipal,
+  partnerPrincipal,
   loadSettings,
   nursePrincipal,
   staffPrincipal,
@@ -50,12 +52,13 @@ import {
 import { RateLimiter } from './rate-limit.ts';
 import { generateTotpSecret, otpauthUri, verifyTotp } from './totp.ts';
 
-export type AccountKind = 'staff' | 'portal' | 'family';
+export type AccountKind = 'staff' | 'portal' | 'family' | 'partner';
 type Account = StaffUserRow | PortalAccountRow;
 
 function matchesKind(account: Account, kind: AccountKind): boolean {
   if (kind === 'staff') return 'roles' in account;
-  return 'type' in account && account.type === (kind === 'family' ? 'FAMILY' : 'NURSE');
+  const type = { portal: 'NURSE', family: 'FAMILY', partner: 'PARTNER' } as const;
+  return 'type' in account && account.type === type[kind];
 }
 
 const PENDING_SESSION_MS = 10 * 60 * 1000;
@@ -334,7 +337,10 @@ export async function signIn(
       await recordFailure(ctx, kind, account, settings, 'wrong password');
       return fail(new UnauthorizedError(GENERIC_FAILURE, 'INVALID_CREDENTIALS'));
     }
-    if (account.status === 'DISABLED') {
+    if (
+      account.status === 'DISABLED' ||
+      (kind === 'partner' && !(await activePartnerMembership(ctx.repos.operations, account.id)))
+    ) {
       await auditAuth(ctx, kind, account, 'auth.signIn.failed', { reason: 'disabled' });
       return fail(new UnauthorizedError(GENERIC_FAILURE, 'INVALID_CREDENTIALS'));
     }
@@ -684,6 +690,10 @@ export async function resolveSession(
       deletedAt: null,
     });
     return contact ? familyPrincipal(contact.householdId, account.id) : null;
+  }
+  if (kind === 'partner') {
+    const membership = await activePartnerMembership(ctx.repos.operations, account.id);
+    return membership ? partnerPrincipal(membership.partner.id, account.id) : null;
   }
   const nurse = await ctx.repos.nurses.findByPortalAccountId(account.id);
   return nurse && !nurse.deletedAt ? nursePrincipal(nurse.id, account.id) : null;

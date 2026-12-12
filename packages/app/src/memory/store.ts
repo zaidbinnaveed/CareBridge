@@ -29,6 +29,9 @@ import type {
   RateTable,
   RateVersion,
   Referral,
+  ReferralPartner,
+  PartnerContact,
+  PointsLedger,
   RetainerWallet,
   ZipAllowlist,
 } from '@carebridge/db';
@@ -250,6 +253,13 @@ export class MemoryStore {
       operationsSequence: new Map<string, number>(),
       opsLead: new Table<Lead>('Lead', now).withTimestamps(),
       opsReferral: new Table<Referral>('Referral', now).withTimestamps(),
+      partners: new Table<ReferralPartner>(
+        'ReferralPartner',
+        now,
+        uniqueBy('name', (r) => r.name),
+      ).withTimestamps(),
+      partnerContacts: new Table<PartnerContact>('PartnerContact', now).withTimestamps(),
+      points: new Table<PointsLedger>('PointsLedger', now),
       opsFamilyPayerContact: new Table<FamilyPayerContact>(
         'FamilyPayerContact',
         now,
@@ -570,6 +580,9 @@ function createMemoryRepositories(s: MemoryStore): Repositories {
       episodes: operationsTable(t.episodes),
       leads: operationsTable(t.opsLead),
       referrals: operationsTable(t.opsReferral),
+      partners: operationsTable(t.partners),
+      partnerContacts: operationsTable(t.partnerContacts),
+      points: operationsTable(t.points),
       contacts: operationsTable(t.opsFamilyPayerContact),
       hours: operationsTable(t.opsBusinessHoursCalendar),
       holidays: {

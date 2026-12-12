@@ -1,10 +1,13 @@
 import {
   callbackDeadline,
   can,
+  isValidPostalCode,
+  memberInitials,
+  partnerTier,
   transitionEpisode,
   type OperationsCommand,
 } from '@carebridge/domain';
-import type { Lead } from '@carebridge/db';
+import type { Lead, Referral } from '@carebridge/db';
 import { audit } from '../audit.ts';
 import { loadSettings, type ServiceContext } from '../context.ts';
 import { BlockedError, ForbiddenError, NotFoundError } from '../errors.ts';
@@ -86,61 +89,76 @@ export async function createLead(
   const { staffUserId } = requireStaff(ctx);
   requireCan(ctx, 'lead.work', {});
   return ctx.repos.transaction(async () => {
-    const data = ctx.repos.operations;
-    const settings = await loadSettings(ctx.repos);
-    if (!new RegExp(settings.postalCodePattern, 'u').test(input.postalCode)) {
-      throw new BlockedError('Postal code does not match the configured format');
-    }
-    const now = ctx.now();
-    const [hours, holidays] = await Promise.all([data.hours.find({}), data.holidays.find({})]);
-    const callbackDueAt = callbackDeadline(
-      now,
-      settings.callbackBusinessMinutes,
-      hours,
-      new Set(holidays.map((holiday) => holiday.date.toISOString().slice(0, 10))),
-    );
-    if (!callbackDueAt)
-      throw new BlockedError('Configure business hours before accepting new leads');
-    const lead = await data.leads.insert({
-      source: input.source,
-      status: 'NEW',
-      postalCode: input.postalCode,
-      contactName: input.contactName,
-      contactPhone: input.contactPhone ?? null,
-      contactEmail: input.contactEmail ?? null,
-      receivedAt: now,
-      callbackDueAt,
-      firstContactedAt: null,
-      assignedToId: staffUserId,
-      episodeId: null,
-      deletedAt: null,
-    });
-    await audit(ctx, {
-      action: 'lead.created',
-      entityType: 'Lead',
-      entityId: lead.id,
-      after: { source: lead.source, callbackDueAt, assignedToId: staffUserId },
-    });
-    if (input.source === 'PARTNER') {
-      const referral = await data.referrals.insert({
-        referralCode: await data.allocateCode('referral', settings.businessTimeZone, now),
-        partnerId: null,
-        partnerContactId: null,
-        leadId: lead.id,
-        milestone: 'SUBMITTED',
-        memberInitials: null,
-        submittedAt: now,
-        deletedAt: null,
-      });
-      await audit(ctx, {
-        action: 'referral.created',
-        entityType: 'Referral',
-        entityId: referral.id,
-        after: { referralCode: referral.referralCode, leadId: lead.id },
-      });
-    }
+    const { lead } = await insertIntakeLead(ctx, input, staffUserId);
     return { id: lead.id };
   });
+}
+
+type LeadInput = Omit<Extract<OperationsCommand, { action: 'createLead' }>, 'action'>;
+type PartnerSubmission = Pick<Referral, 'partnerId' | 'partnerContactId'> &
+  Pick<Referral, 'submissionId' | 'memberInitials'>;
+
+/** Creates the queue entry and any referral in the caller's transaction. */
+export async function insertIntakeLead(
+  ctx: ServiceContext,
+  input: LeadInput,
+  assignedToId: string | null,
+  submission?: PartnerSubmission,
+) {
+  const data = ctx.repos.operations;
+  const settings = await loadSettings(ctx.repos);
+  if (!isValidPostalCode(input.postalCode, settings)) {
+    throw new BlockedError('Postal code does not match the configured format');
+  }
+  const now = ctx.now();
+  const [hours, holidays] = await Promise.all([data.hours.find({}), data.holidays.find({})]);
+  const callbackDueAt = callbackDeadline(
+    now,
+    settings.callbackBusinessMinutes,
+    hours,
+    new Set(holidays.map((holiday) => holiday.date.toISOString().slice(0, 10))),
+  );
+  if (!callbackDueAt) throw new BlockedError('Configure business hours before accepting new leads');
+  const lead = await data.leads.insert({
+    source: input.source,
+    status: 'NEW',
+    postalCode: input.postalCode,
+    contactName: input.contactName,
+    contactPhone: input.contactPhone ?? null,
+    contactEmail: input.contactEmail ?? null,
+    receivedAt: now,
+    callbackDueAt,
+    firstContactedAt: null,
+    assignedToId,
+    episodeId: null,
+    deletedAt: null,
+  });
+  await audit(ctx, {
+    action: 'lead.created',
+    entityType: 'Lead',
+    entityId: lead.id,
+    after: { source: lead.source, callbackDueAt, assignedToId },
+  });
+  if (input.source !== 'PARTNER') return { lead, referral: null };
+
+  const referral = await data.referrals.insert({
+    referralCode: await data.allocateCode('referral', settings.businessTimeZone, now),
+    partnerId: submission?.partnerId ?? null,
+    partnerContactId: submission?.partnerContactId ?? null,
+    submissionId: submission?.submissionId ?? null,
+    leadId: lead.id,
+    milestone: 'SUBMITTED',
+    memberInitials: submission?.memberInitials ?? null,
+    submittedAt: now,
+    deletedAt: null,
+  });
+  await audit(ctx, {
+    action: 'referral.created',
+    entityType: 'Referral',
+    entityId: referral.id,
+    after: { referralCode: referral.referralCode, leadId: lead.id, partnerId: referral.partnerId },
+  });
+  return { lead, referral };
 }
 
 export async function referralMilestone(
@@ -169,6 +187,28 @@ export async function referralMilestone(
     before: { milestone: referral.milestone },
     after: { milestone },
   });
+  if (milestone === 'CARE_STARTED' && referral.partnerId) {
+    const reason = 'CARE_STARTED';
+    const entries = await data.points.find({ partnerId: referral.partnerId });
+    if (entries.some((entry) => entry.referralId === referral.id && entry.reason === reason))
+      return;
+    const { partnerCareStartedPoints: points } = await loadSettings(ctx.repos);
+    const entry = await data.points.insert({
+      partnerId: referral.partnerId,
+      referralId: referral.id,
+      points,
+      reason,
+      occurredAt: ctx.now(),
+    });
+    const tier = partnerTier(entries.reduce((total, row) => total + row.points, points)).id;
+    await data.partners.update(referral.partnerId, { tier });
+    await audit(ctx, {
+      action: 'partner.points_awarded',
+      entityType: 'PointsLedger',
+      entityId: entry.id,
+      after: { partnerId: referral.partnerId, referralId: referral.id, points, tier },
+    });
+  }
 }
 
 export async function recordContact(ctx: ServiceContext, id: string) {
@@ -253,13 +293,13 @@ export async function completeIntake(
       timeZone: businessTimeZone,
       deletedAt: null,
     });
-    const initials = [input.firstName, input.lastName].map((name) => name[0] + '.').join(' ');
+    const initials = memberInitials(input.firstName, input.lastName);
     const member = await data.members.insert({
       householdId: household.id,
       firstName: input.firstName,
       lastName: input.lastName,
       displayName: input.firstName,
-      maskedName: initials,
+      maskedName: initials ?? 'Member',
       workingId: code.replace('EOC-', 'MBR-'),
       deletedAt: null,
     });
@@ -322,7 +362,7 @@ export async function completeIntake(
         emailConsent: contact.emailConsent,
       },
     });
-    await referralMilestone(ctx, lead.id, 'ASSESSMENT_SCHEDULED', initials);
+    await referralMilestone(ctx, lead.id, 'ASSESSMENT_SCHEDULED', initials ?? undefined);
     await createTask(ctx, {
       type: 'HANDOFF',
       title: 'Coordinate external RN assessment',

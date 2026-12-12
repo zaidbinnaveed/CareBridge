@@ -37,6 +37,8 @@ const IN_SCOPE: { [A in Action]: ActionResources[A] } = {
   'lead.view': {},
   'lead.work': {},
   'referral.submit': { partnerId: 'p-1' },
+  'referral.view': { partnerId: 'p-1' },
+  'partner.manage': {},
   'quote.view': { coordinatorId: 'cc-1' },
   'quote.manage': { coordinatorId: 'cc-1' },
   'contract.sign': { householdId: 'hh-1' },
@@ -99,6 +101,8 @@ const none = (overrides: Partial<Record<ActorName, Expect>>): Record<ActorName, 
 });
 
 const TABLE: { row: string; action: Action; expect: Record<ActorName, Expect> }[] = [
+  { row: 'View organization referrals', action: 'referral.view', expect: none({ Partner: YES }) },
+  { row: 'Manage partner access', action: 'partner.manage', expect: none({ 'Ops Exec': YES }) },
   {
     row: 'Create / work Leads and intake (view)',
     action: 'lead.view',
@@ -524,6 +528,7 @@ describe('scope checks (records outside the actor’s scope)', () => {
 
   it('Partner: own organisation’s referrals only, never money or nurse data', () => {
     expect(can(partner, 'referral.submit', { partnerId: 'p-2' })).toBe(false);
+    expect(can(partner, 'referral.view', { partnerId: 'p-2' })).toBe(false);
     expect(
       can(partner, 'patient.view', {
         householdId: 'hh-1',

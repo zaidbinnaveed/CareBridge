@@ -44,6 +44,8 @@ export interface ActionResources {
   'lead.view': Record<string, never>;
   'lead.work': Record<string, never>;
   'referral.submit': { readonly partnerId: string };
+  'referral.view': { readonly partnerId: string };
+  'partner.manage': Record<string, never>;
   /** Row "Quote and send contract". */
   'quote.view': { readonly coordinatorId: string | null };
   'quote.manage': { readonly coordinatorId: string | null };
@@ -125,6 +127,8 @@ export const ACTIONS = [
   'lead.view',
   'lead.work',
   'referral.submit',
+  'referral.view',
+  'partner.manage',
   'quote.view',
   'quote.manage',
   'contract.sign',
@@ -265,6 +269,10 @@ const RULES: Rules = {
   'lead.work': (a, r) => staff(a, r, { CARE_COORDINATOR: always(), MEDICAL_ASSISTANT: always() }),
   'referral.submit': (a, r) =>
     a.kind === 'partner' ? (a.partnerId === r.partnerId ? allow() : DENY_SCOPE) : DENY_ROLE,
+
+  'referral.view': (a, r) =>
+    a.kind === 'partner' ? (a.partnerId === r.partnerId ? allow() : DENY_SCOPE) : DENY_ROLE,
+  'partner.manage': (a, r) => staff(a, r, { OPS_EXEC: always() }),
 
   // Quote and send contract: CE View | OE View | CC Yes (assigned) | Auditor View | Family Sign
   'quote.view': (a, r) =>

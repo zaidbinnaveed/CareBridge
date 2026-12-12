@@ -23,6 +23,7 @@ export function authLimits(): AuthLimits {
 export function accountKind(segment: string): AccountKind {
   if (segment === 'nurse') return 'portal';
   if (segment === 'family') return 'family';
+  if (segment === 'partner') return 'partner';
   if (segment === 'staff') return 'staff';
   throw new NotFoundError();
 }

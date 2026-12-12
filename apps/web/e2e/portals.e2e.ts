@@ -1,26 +1,19 @@
 import { expect, test } from '@playwright/test';
 import { STAFF, apiAs, browserAs, newBenchNurse, open } from './support/world';
 
-// Released portals ask for sign-in and the partner portal has its roadmap placeholder.
+// Each portal asks for its own sign-in.
 const SIGN_IN = [
   { path: '/nurse', url: /\/nurse\/sign-in$/, heading: 'Sign in' },
   { path: '/ops', url: /\/ops\/sign-in$/, heading: 'Staff sign-in' },
   { path: '/admin', url: /\/admin\/sign-in$/, heading: 'Staff sign-in' },
   { path: '/family', url: /\/family\/sign-in$/, heading: 'Family sign-in' },
+  { path: '/partner', url: /\/partner\/sign-in$/, heading: 'Referral partner sign-in' },
 ];
-const PLACEHOLDERS = [{ path: '/partner', heading: 'Referral Partner Portal' }];
 
 for (const { path, url, heading } of SIGN_IN) {
   test(`N-1.1 ${path} requires sign-in`, async ({ page }) => {
     await page.goto(path);
     await expect(page).toHaveURL(url);
-    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-  });
-}
-
-for (const { path, heading } of PLACEHOLDERS) {
-  test(`M0 portal placeholder renders at ${path}`, async ({ page }) => {
-    await page.goto(path);
     await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
   });
 }

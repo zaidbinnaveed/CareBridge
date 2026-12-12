@@ -25,6 +25,11 @@ export type Principal =
       readonly portalAccountId: string;
       readonly actor: Extract<Actor, { kind: 'family' }>;
     }
+  | {
+      readonly kind: 'partner';
+      readonly portalAccountId: string;
+      readonly actor: Extract<Actor, { kind: 'partner' }>;
+    }
   /** Background jobs and vendor callbacks. */
   | { readonly kind: 'system'; readonly job: string }
   /** Not signed in yet (sign-up, sign-in, email verification). */
@@ -81,6 +86,14 @@ export function familyPrincipal(householdId: string, portalAccountId: string): P
     kind: 'family',
     portalAccountId,
     actor: { kind: 'family', householdId, portalAccountId },
+  };
+}
+
+export function partnerPrincipal(partnerId: string, portalAccountId: string): Principal {
+  return {
+    kind: 'partner',
+    portalAccountId,
+    actor: { kind: 'partner', partnerId, portalAccountId },
   };
 }
 
