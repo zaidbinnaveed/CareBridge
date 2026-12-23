@@ -1,6 +1,8 @@
 # CareBridge
 
-CareBridge is a home nursing operations platform. The Nursing Professional, Operations, Admin, Family, and Referral Partner portals run in one application with shared authentication, permissions, scheduling, PostgreSQL storage, and audit logging. Clinical records stay in the clinical record system.
+CareBridge coordinates home nursing across five portals. Nurses, operations staff, administrators, families and referral partners share one scheduling system with role-based access and an audit log. Clinical records remain in a separate system.
+
+[Run the local demo](#run-the-local-demo) · [Implementation report](docs/implementation-report.md) · [Project plan](docs/master-plan.md)
 
 ## Project status · December 23, 2026
 
