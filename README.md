@@ -2,6 +2,24 @@
 
 CareBridge is a home nursing operations platform. The Nursing Professional, Operations, Admin, Family, and Referral Partner portals run in one application with shared authentication, permissions, scheduling, PostgreSQL storage, and audit logging. Clinical records stay in the clinical record system.
 
+## Project status · December 23, 2026
+
+**On GitHub:** Phases 1–5 are implemented with the accepted V3 frontend. Phase 6 covers live integrations and production readiness.
+
+**In local development:** V4 unifies navigation across the five portals. The application changes and two database migrations for referral addresses and map pins are pending release.
+
+### V4 preview
+
+Start at the [CareBridge landing page](http://localhost:3000/) in a local V4 build.
+
+1. Choose **Sign in** to find the appropriate sign-in screen, or **Workspaces** to resume an existing session.
+2. The workspace home at `/workspaces` checks active sessions and staff permissions before showing dashboard links. Admin and Operations share a staff session. Nursing, Patient & Family, and Referral Partners each require their own session.
+3. Use **Switch workspace** in the sidebar or mobile menu to change workspaces. Select the **CareBridge** logo to return to the landing page.
+
+The preview also adds full service addresses to partner referrals. After a typing pause, the form sends the address to Google Maps to display a dark map with a pin. Partners can correct the pin with coordinates. Staff confirm postal coverage during intake. Use fictional addresses for testing.
+
+All 38 signed-in pages passed local HTTP checks. TypeScript, lint, and formatting checks also passed. Browser interaction tests, screenshots, and a full production build remain pending.
+
 ## Accepted frontend
 
 The December 2026 V3 frontend includes a rebuilt public homepage, responsive portal navigation, shared authentication screens, and updated nurse onboarding, scheduling, timesheets, payments, and profile views. Nurse applications use the legal name as the team-facing name and support password signup or verified Google signup. Both routes require a CareBridge authenticator before portal access.
